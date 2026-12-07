@@ -3,6 +3,7 @@ package dev.foco.bloqueio.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 
 /**
@@ -19,6 +20,12 @@ class TailscaleController(private val context: Context) {
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     fun isVpnActive(): Boolean = networks().any { it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }
+
+    /** A rede da VPN, para testar a internet exatamente por ela. */
+    @Suppress("DEPRECATION")
+    fun vpnNetwork(): Network? = cm.allNetworks.firstOrNull {
+        cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
 
     /**
      * A rede física (Wi‑Fi/dados) tem internet? O Android valida isso por fora da VPN,

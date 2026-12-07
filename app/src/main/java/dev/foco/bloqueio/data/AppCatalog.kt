@@ -46,7 +46,7 @@ class AppCatalog(private val context: Context) {
     fun category(pkg: String, config: AppConfig): Category = when {
         pkg in config.packagesOf(RuleType.GAME) -> Category.GAME
         pkg in config.packagesOf(RuleType.SOCIAL) -> Category.SOCIAL
-        isGame(pkg) -> Category.GAME
+        isGame(pkg) && pkg !in config.notGames -> Category.GAME
         else -> Category.NONE
     }
 

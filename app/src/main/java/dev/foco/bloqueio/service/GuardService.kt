@@ -66,6 +66,10 @@ class GuardService : Service() {
             NowBarNotifier.build(this, currentState(), monitor.state.value, inUse()),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
+        // Tela apagou: bom momento para testar se o servidor da VPN voltou (ninguém vê a queda).
+        ContextCompat.registerReceiver(
+            this, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         ContextCompat.registerReceiver(
             this,
             packageReceiver,
@@ -100,7 +104,7 @@ class GuardService : Service() {
         scope.launch { watchCleanEnvironment() }
         scope.launch {
             while (isActive) {
-                runCatching { monitor.tick(RulesRepository.config.value.vpn) }
+                runCatching { monitor.tick(RulesRepository.config.value.vpn, screenOn()) }
                 delay(30_000)
             }
         }
@@ -112,6 +116,7 @@ class GuardService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(packageReceiver)
+        runCatching { unregisterReceiver(screenReceiver) }
         scope.cancel()
         super.onDestroy()
     }
@@ -125,6 +130,7 @@ class GuardService : Service() {
             last = now
             runCatching {
                 RulesRepository.expireFocusIfNeeded(now)
+                RulesRepository.reenableDue(now)
                 if (now - lastSuspendSync > 30_000) {
                     applyPolicies()
                     lastSuspendSync = now
@@ -138,6 +144,14 @@ class GuardService : Service() {
             delay(10_000)
         }
     }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            scope.launch { runCatching { monitor.tick(RulesRepository.config.value.vpn, screenOn = false) } }
+        }
+    }
+
+    private fun screenOn() = getSystemService(PowerManager::class.java).isInteractive
 
     private fun refreshNowBar() {
         NowBarNotifier.update(this, currentState(), monitor.state.value, inUse())

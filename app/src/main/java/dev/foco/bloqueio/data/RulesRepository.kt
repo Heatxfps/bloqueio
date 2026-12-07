@@ -48,6 +48,9 @@ object RulesRepository {
         c.copy(focus = Focus(level, now + minutes * 60_000L, startedAt = now))
     }
 
+    /** Voltar a contar como jogo um app que o admin tinha tirado. Aperta a regra: livre. */
+    fun restoreAutoGame(pkg: String) = mutate { c -> c.copy(notGames = c.notGames - pkg) }
+
     // ---------- Pasta segura (livre para o usuário) ----------
 
     fun addToSecureFolder(pkg: String) = mutate { c ->
@@ -68,6 +71,24 @@ object RulesRepository {
         c.copy(focus = Focus())
     }
 
+    /** Tira da cota de jogos um app que o Android marca como jogo. */
+    fun excludeAutoGame(pkg: String) = mutate { c ->
+        AdminSession.require()
+        if (pkg in c.notGames) c else c.copy(notGames = c.notGames + pkg)
+    }
+
+    /**
+     * Liga ou desliga uma opção do Admin. Ao desligar, [reenableAt] (epoch ms) agenda a volta;
+     * null = só quando alguém ligar de novo. Ligar à mão cancela o agendamento.
+     */
+    fun setToggle(toggle: Toggle, on: Boolean, reenableAt: Long? = null) = mutate { c ->
+        AdminSession.require()
+        val next = toggle.set(c, on)
+        next.copy(
+            reenableAt = if (on || reenableAt == null) c.reenableAt - toggle else c.reenableAt + (toggle to reenableAt),
+        )
+    }
+
     fun adminUpdate(transform: (AppConfig) -> AppConfig) = mutate { c ->
         AdminSession.require()
         transform(c)
@@ -79,6 +100,13 @@ object RulesRepository {
     fun expireFocusIfNeeded(now: Long) {
         val f = _config.value.focus
         if (f.level != FocusLevel.OFF && f.until <= now) mutate { it.copy(focus = Focus()) }
+    }
+
+    /** Religa as opções cujo horário chegou. Não exige admin: só aperta as regras. */
+    fun reenableDue(now: Long) {
+        val due = _config.value.reenableAt.filterValues { it <= now }.keys
+        if (due.isEmpty()) return
+        mutate { c -> due.fold(c) { acc, t -> t.set(acc, true) }.copy(reenableAt = c.reenableAt - due) }
     }
 
     @Synchronized

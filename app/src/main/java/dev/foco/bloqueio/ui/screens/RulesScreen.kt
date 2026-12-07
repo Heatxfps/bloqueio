@@ -206,16 +206,22 @@ private fun RuleTypeScreen(type: RuleType, onBack: () -> Unit) {
                 }
                 if (type == RuleType.GAME) {
                     // Jogos que o Android já marca como jogo: contam na cota sem precisar de regra.
+                    // O admin pode tirar os que não são jogo de verdade (ex.: nível de bolha).
                     val manual = config.packagesOf(RuleType.GAME) + config.packagesOf(RuleType.SOCIAL)
-                    val auto by produceState(emptyList<InstalledApp>(), manual) {
+                    val detected by produceState(emptyList<InstalledApp>(), manual) {
                         value = withContext(Dispatchers.IO) {
                             catalog.launchableApps().filter { it.isGame && it.packageName !in manual }
                         }
                     }
+                    val auto = detected.filter { it.packageName !in config.notGames }
                     if (auto.isNotEmpty()) {
                         GroupedSection(
                             header = "Detectados automaticamente",
-                            footer = "O Android marca esses apps como jogo, então eles já contam na cota.",
+                            footer = if (admin) {
+                                "O Android marca esses apps como jogo, então eles já contam na cota. Toque em Não é jogo para tirar um app da cota."
+                            } else {
+                                "O Android marca esses apps como jogo, então eles já contam na cota. Para tirar um app daqui, entre no Admin."
+                            },
                         ) {
                             auto.forEachIndexed { i, app ->
                                 Cell(
@@ -223,6 +229,43 @@ private fun RuleTypeScreen(type: RuleType, onBack: () -> Unit) {
                                     subtitle = app.packageName,
                                     leading = { AppIcon(app.packageName) },
                                     showDivider = i < auto.lastIndex,
+                                    trailing = {
+                                        if (admin) {
+                                            Box(Modifier.width(116.dp)) {
+                                                TextButtonIos("Não é jogo", color = Bloqueio.colors.danger) {
+                                                    runGuarded(context) {
+                                                        RulesRepository.excludeAutoGame(app.packageName)
+                                                        UiMessages.info("${app.label} não conta mais na cota de jogos.")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (config.notGames.isNotEmpty()) {
+                        GroupedSection(
+                            header = "Não contam como jogo",
+                            footer = "O Android marca esses apps como jogo, mas o admin tirou da cota.",
+                        ) {
+                            config.notGames.forEachIndexed { i, pkg ->
+                                val label = catalog.label(pkg)
+                                Cell(
+                                    title = label,
+                                    subtitle = pkg,
+                                    leading = { AppIcon(pkg) },
+                                    showDivider = i < config.notGames.lastIndex,
+                                    trailing = {
+                                        // Voltar a contar aperta a regra: não precisa do admin.
+                                        Box(Modifier.width(132.dp)) {
+                                            TextButtonIos("Voltar a contar") {
+                                                RulesRepository.restoreAutoGame(pkg)
+                                                UiMessages.info("$label voltou a contar na cota de jogos.")
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }

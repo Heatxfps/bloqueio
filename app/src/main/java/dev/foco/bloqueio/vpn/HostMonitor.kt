@@ -8,6 +8,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import android.net.Network
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -41,8 +44,16 @@ class HostMonitor(
 
     private var fails = 0
     private var lastProbeAt = 0L
+    private val mutex = Mutex()
 
-    suspend fun tick(cfg: VpnConfig) {
+    /**
+     * Uma verificação. [screenOn] decide se o teste de volta do servidor pode rodar agora
+     * (ver [VpnConfig.probeOnlyScreenOff]). Chamadas simultâneas (ciclo de 30 s e tela apagando)
+     * são enfileiradas.
+     */
+    suspend fun tick(cfg: VpnConfig, screenOn: Boolean = true) = mutex.withLock { tickLocked(cfg, screenOn) }
+
+    private suspend fun tickLocked(cfg: VpnConfig, screenOn: Boolean) {
         val pkg = cfg.tailscalePackage
         when {
             !cfg.enabled -> {
@@ -56,7 +67,7 @@ class HostMonitor(
         }
 
         if (_state.value == VpnState.FAILOVER) {
-            tryRecover(cfg)
+            tryRecover(cfg, screenOn)
             return
         }
 
@@ -90,16 +101,28 @@ class HostMonitor(
         set(VpnState.FAILOVER)
     }
 
-    private suspend fun tryRecover(cfg: VpnConfig) {
+    /**
+     * Testa se o servidor voltou. Não existe teste "por fora": o Tailscale manda todo o tráfego
+     * para o servidor, então enquanto ele está ligado com o servidor fora não passa internet.
+     * Por isso o teste é curto (sai no primeiro sucesso, desiste em poucos segundos) e, por
+     * padrão, só roda com a tela apagada, quando a queda não atrapalha ninguém.
+     */
+    private suspend fun tryRecover(cfg: VpnConfig, screenOn: Boolean) {
         val pkg = cfg.tailscalePackage
         val now = System.currentTimeMillis()
+        if (cfg.probeOnlyScreenOff && screenOn) return
         if (now - lastProbeAt < cfg.retryMinutes * 60_000L) return
         lastProbeAt = now
         if (!tailscale.isUnderlyingNetworkValidated()) return
         set(VpnState.PROBING)
         policy.setAlwaysOnVpn(pkg, lockdown = false)
-        delay(20_000)
-        if (tailscale.isVpnActive() && internetProbe()) {
+        val started = System.currentTimeMillis()
+        // Até 15 s para o Tailscale subir; depois tenta pela rede da VPN até o prazo.
+        while (!tailscale.isVpnActive() && System.currentTimeMillis() - started < 15_000) delay(500)
+        val window = if (screenOn) 10_000L else 20_000L
+        val ok = tailscale.isVpnActive() && quickProbe(window)
+        Log.i(TAG, "Teste de volta levou ${(System.currentTimeMillis() - started) / 1000} s (tela ${if (screenOn) "ligada" else "apagada"})")
+        if (ok) {
             Log.i(TAG, "Servidor voltou: travando a VPN de novo")
             lockOn(pkg)
             fails = 0
@@ -126,6 +149,17 @@ class HostMonitor(
         _state.value = s
     }
 
+    /** Tenta pela rede da VPN a cada ~1 s até dar certo ou o prazo acabar. */
+    private suspend fun quickProbe(windowMs: Long): Boolean {
+        val until = System.currentTimeMillis() + windowMs
+        while (System.currentTimeMillis() < until) {
+            val net = tailscale.vpnNetwork()
+            if (PROBE_URLS.any { probe(it, net, timeoutMs = 2_500) }) return true
+            delay(1_000)
+        }
+        return false
+    }
+
     /** Duas tentativas, dois destinos: um soluço da rede não conta como falha. */
     private suspend fun internetProbe(): Boolean {
         repeat(2) { attempt ->
@@ -135,11 +169,11 @@ class HostMonitor(
         return false
     }
 
-    private suspend fun probe(url: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun probe(url: String, network: Network? = null, timeoutMs: Int = 6_000): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = 6_000
-            c.readTimeout = 6_000
+            val c = (network?.openConnection(URL(url)) ?: URL(url).openConnection()) as HttpURLConnection
+            c.connectTimeout = timeoutMs
+            c.readTimeout = timeoutMs
             c.instanceFollowRedirects = false
             c.useCaches = false
             try {

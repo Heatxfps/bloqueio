@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.foco.bloqueio.admin.PolicyManager
 import dev.foco.bloqueio.data.AppConfig
+import dev.foco.bloqueio.data.Toggle
 import dev.foco.bloqueio.data.RulesRepository
 import dev.foco.bloqueio.enforce.ScheduleWindow
 import dev.foco.bloqueio.security.AdminSession
@@ -220,8 +221,35 @@ private fun AdminPanel(vault: PasswordVault) {
     var changingPw by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     var editingTime by remember { mutableStateOf<TimeField?>(null) }
+    // Opção que acabou de ser desligada: pergunta quando religar.
+    var askReenable by remember { mutableStateOf<Toggle?>(null) }
+    var pickReenableTime by remember { mutableStateOf<Toggle?>(null) }
 
     fun update(t: (AppConfig) -> AppConfig) = runGuarded(context) { RulesRepository.adminUpdate(t) }
+
+    /** Ligar é imediato; desligar pergunta quando a opção deve voltar. */
+    fun toggle(t: Toggle, on: Boolean) {
+        if (on) runGuarded(context) { RulesRepository.setToggle(t, true) } else askReenable = t
+    }
+
+    fun turnOff(t: Toggle, at: Long?) {
+        askReenable = null
+        pickReenableTime = null
+        runGuarded(context) {
+            RulesRepository.setToggle(t, false, at)
+            UiMessages.info(if (at == null) "${t.label}: desligado até você ligar de novo." else "${t.label}: religa ${reenableText(at)}.")
+        }
+    }
+
+    @Composable
+    fun ToggleCell(t: Toggle, title: String, subtitle: String? = null, showDivider: Boolean = true) {
+        val at = config.reenableAt[t]
+        SwitchCell(
+            title, t.isOn(config), { v -> toggle(t, v) },
+            subtitle = if (!t.isOn(config) && at != null) "Religa ${reenableText(at)}" else subtitle,
+            showDivider = showDivider,
+        )
+    }
 
     val left = ((until - now) / 1000).coerceAtLeast(0)
     LargeTitleScaffold("Admin") {
@@ -234,7 +262,7 @@ private fun AdminPanel(vault: PasswordVault) {
             header = "Cotas diárias",
             footer = "Com a cota desligada, a categoria não conta tempo nem é bloqueada por cota. Foco e descanso continuam valendo.",
         ) {
-            SwitchCell("Redes sociais", q.socialEnabled, { v -> update { it.copy(quotas = it.quotas.copy(socialEnabled = v)) } })
+            ToggleCell(Toggle.SOCIAL_QUOTA, "Redes sociais")
             if (q.socialEnabled) {
                 StepperCell("Limite por dia", "${q.socialMinutes} min", {
                     update { it.copy(quotas = it.quotas.copy(socialMinutes = (it.quotas.socialMinutes - 5).coerceAtLeast(0))) }
@@ -242,10 +270,7 @@ private fun AdminPanel(vault: PasswordVault) {
                     update { it.copy(quotas = it.quotas.copy(socialMinutes = (it.quotas.socialMinutes + 5).coerceAtMost(240))) }
                 })
             }
-            SwitchCell(
-                "Jogos", q.gamesEnabled, { v -> update { it.copy(quotas = it.quotas.copy(gamesEnabled = v)) } },
-                showDivider = q.gamesEnabled,
-            )
+            ToggleCell(Toggle.GAMES_QUOTA, "Jogos", showDivider = q.gamesEnabled)
             if (q.gamesEnabled) {
                 StepperCell("Limite por dia", "${q.gamesMinutes} min", {
                     update { it.copy(quotas = it.quotas.copy(gamesMinutes = (it.quotas.gamesMinutes - 5).coerceAtLeast(0))) }
@@ -258,7 +283,7 @@ private fun AdminPanel(vault: PasswordVault) {
         // Horário
         val sch = config.schedule
         GroupedSection(header = "Horário de descanso", footer = "Só apps essenciais funcionam dentro da janela.") {
-            SwitchCell("Ativado", sch.enabled, { v -> update { it.copy(schedule = it.schedule.copy(enabled = v)) } })
+            ToggleCell(Toggle.SCHEDULE, "Ativado")
             // Seletor de horário em vez de −/+ de 30 min; só salva ao confirmar.
             Cell(
                 "Início", value = ScheduleWindow.format(sch.startMinute), valueColor = Bloqueio.colors.accent,
@@ -282,30 +307,16 @@ private fun AdminPanel(vault: PasswordVault) {
         }
 
         // VPN
-        VpnSection(config, ::update)
+        VpnSection(config, ::update) { ToggleCell(Toggle.VPN, "Travar VPN no Tailscale") }
 
         // Restrições
         val r = config.restrictions
         GroupedSection(header = "Restrições do sistema", footer = "Valem enquanto a proteção do sistema estiver ativa.") {
-            SwitchCell(
-                "Bloquear reset de fábrica", r.blockFactoryReset,
-                { v -> update { it.copy(restrictions = it.restrictions.copy(blockFactoryReset = v)) } },
-                subtitle = "Ninguém apaga o celular pelas Configurações.",
-            )
-            SwitchCell(
-                "Bloquear modo seguro", r.blockSafeBoot,
-                { v -> update { it.copy(restrictions = it.restrictions.copy(blockSafeBoot = v)) } },
-                subtitle = "O modo seguro desligaria o Bloqueio ao reiniciar.",
-            )
-            SwitchCell(
-                "Bloquear configuração de VPN", r.blockVpnConfig,
-                { v -> update { it.copy(restrictions = it.restrictions.copy(blockVpnConfig = v)) } },
-                subtitle = "Impede adicionar ou trocar de VPN.",
-            )
-            SwitchCell(
-                "Bloquear data e hora", r.blockDateTime,
-                { v -> update { it.copy(restrictions = it.restrictions.copy(blockDateTime = v)) } },
-                subtitle = "Mudar o relógio burlaria o horário de descanso e as cotas.",
+            ToggleCell(Toggle.FACTORY_RESET, "Bloquear reset de fábrica", "Ninguém apaga o celular pelas Configurações.")
+            ToggleCell(Toggle.SAFE_BOOT, "Bloquear modo seguro", "O modo seguro desligaria o Bloqueio ao reiniciar.")
+            ToggleCell(Toggle.VPN_CONFIG, "Bloquear configuração de VPN", "Impede adicionar ou trocar de VPN.")
+            ToggleCell(
+                Toggle.DATE_TIME, "Bloquear data e hora", "Mudar o relógio burlaria o horário de descanso e as cotas.",
                 showDivider = false,
             )
         }
@@ -387,6 +398,29 @@ private fun AdminPanel(vault: PasswordVault) {
         }
     }
 
+    askReenable?.let { t ->
+        IosAlert(
+            "Religar quando?",
+            "${t.label} vai ser desligado. Escolha quando ele volta a valer sozinho.",
+            onDismiss = { askReenable = null },
+        ) {
+            TextButtonIos("Em 15 minutos") { turnOff(t, System.currentTimeMillis() + 15 * 60_000L) }
+            TextButtonIos("Em 1 hora") { turnOff(t, System.currentTimeMillis() + 60 * 60_000L) }
+            TextButtonIos("Escolher horário…") { askReenable = null; pickReenableTime = t }
+            TextButtonIos("Até eu ligar de novo") { turnOff(t, null) }
+            TextButtonIos("Cancelar", color = Bloqueio.colors.secondaryLabel) { askReenable = null }
+        }
+    }
+
+    pickReenableTime?.let { t ->
+        val nowTime = java.time.LocalTime.now()
+        TimePickerAlert(
+            "Religar às",
+            initialMinute = ((nowTime.hour + 1) % 24) * 60 + nowTime.minute,
+            onDismiss = { pickReenableTime = null },
+        ) { minute -> turnOff(t, nextOccurrence(minute)) }
+    }
+
     if (confirmRemove) {
         IosAlert(
             "Remover proteção?",
@@ -403,16 +437,44 @@ private fun AdminPanel(vault: PasswordVault) {
     }
 }
 
+/** Próxima vez que o relógio marca [minute] (hoje, ou amanhã se já passou). */
+private fun nextOccurrence(minute: Int): Long {
+    val now = java.time.ZonedDateTime.now()
+    var t = now.withHour(minute / 60).withMinute(minute % 60).withSecond(0).withNano(0)
+    if (!t.isAfter(now)) t = t.plusDays(1)
+    return t.toInstant().toEpochMilli()
+}
+
+/** "às 15:30" hoje, "amanhã às 08:00" no dia seguinte. */
+private fun reenableText(at: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val t = java.time.Instant.ofEpochMilli(at).atZone(zone)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(zone), t.toLocalDate())
+    val hm = "%02d:%02d".format(t.hour, t.minute)
+    return when (days) {
+        0L -> "às $hm"
+        1L -> "amanhã às $hm"
+        else -> "em %02d/%02d às %s".format(t.dayOfMonth, t.monthValue, hm)
+    }
+}
+
 @Composable
-private fun VpnSection(config: AppConfig, update: ((AppConfig) -> AppConfig) -> Unit) {
+private fun VpnSection(config: AppConfig, update: ((AppConfig) -> AppConfig) -> Unit, lockCell: @Composable () -> Unit) {
     val vpn = config.vpn
     GroupedSection(
         header = "VPN Tailscale",
         footer = "O botão de desconectar do Tailscale fica desabilitado (política ForceEnabled). " +
             "Se o Wi‑Fi/dados tiver internet mas nada passar pela VPN ${vpn.failThreshold}× seguidas, " +
-            "o servidor caiu: o Tailscale é desligado e a volta é testada a cada ${vpn.retryMinutes} min.",
+            "o servidor caiu: o Tailscale é desligado e a volta é testada a cada ${vpn.retryMinutes} min. " +
+            "O teste liga o Tailscale por alguns segundos, e com o servidor fora a internet some nesse meio-tempo; " +
+            "com a tela apagada ninguém percebe.",
     ) {
-        SwitchCell("Travar VPN no Tailscale", vpn.enabled, { v -> update { it.copy(vpn = it.vpn.copy(enabled = v)) } })
+        lockCell()
+        SwitchCell(
+            "Testar só com a tela apagada", vpn.probeOnlyScreenOff,
+            { v -> update { it.copy(vpn = it.vpn.copy(probeOnlyScreenOff = v)) } },
+            subtitle = "Usando o celular, a internet não cai para testar o servidor.",
+        )
         StepperCell("Testar retorno a cada", "${vpn.retryMinutes} min", {
             update { it.copy(vpn = it.vpn.copy(retryMinutes = (it.vpn.retryMinutes - 1).coerceAtLeast(1))) }
         }, {

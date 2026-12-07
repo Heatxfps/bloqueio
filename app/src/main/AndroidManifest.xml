@@ -39,6 +39,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Atalho "Pasta segura": ícone próprio na gaveta de apps, para pôr na tela inicial. -->
+        <activity
+            android:name=".ui.SecureFolderActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_secure_folder"
+            android:label="@string/secure_folder_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.foco.bloqueio.folder">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ui.BlockActivity"
             android:excludeFromRecents="true"
