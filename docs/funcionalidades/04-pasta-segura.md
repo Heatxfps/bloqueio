@@ -3,6 +3,9 @@
 ## Objetivo
 Abrir apps sensíveis (bancos, gov.br, jogos com anti-cheat) como se o celular estivesse com configurações de fábrica, mesmo com o modo desenvolvedor ligado no dia a dia.
 
+## Atalho na tela inicial
+O Bloqueio instala um segundo ícone, **Pasta segura** (verde, com uma pasta), na gaveta de apps. Ele abre só a pasta (`SecureFolderActivity`, em tarefa própria), sem passar pelo app inteiro. Arraste para a tela inicial como qualquer app.
+
 ## Como funciona
 1. O usuário adiciona/remove apps livremente na **Pasta segura** (única lista que o usuário pode editar).
 2. Ao tocar no app pela pasta, `CleanEnvironment.enter()`:

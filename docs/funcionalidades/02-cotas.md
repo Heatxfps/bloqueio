@@ -31,4 +31,6 @@
 
 Categorias padrão: apps conhecidos + qualquer app que o Android marca como jogo (`ApplicationInfo.CATEGORY_GAME`). O usuário pode adicionar apps às categorias; só o admin remove.
 
+Alguns apps que não são jogo vêm marcados como jogo pelo desenvolvedor (ex.: nível de bolha). Em **Regras › Jogos › Detectados automaticamente**, o admin toca em **Não é jogo** e o app sai da cota (`AppConfig.notGames`). Ele aparece em **Não contam como jogo**, onde qualquer pessoa pode tocar em **Voltar a contar**, porque isso só aperta a regra.
+
 A cota restante aparece na **Now Bar** (ver [DESIGN.md](../DESIGN.md)).
