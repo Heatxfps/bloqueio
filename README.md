@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Heatxfps/bloqueio/releases/latest"><img alt="Versão" src="https://img.shields.io/github/v/release/Heatxfps/bloqueio?label=vers%C3%A3o&color=BF5AF2"></a>
+  <a href="https://github.com/Heatxfps/bloqueio/releases/latest"><img alt="Versão" src="https://img.shields.io/github/v/release/Heatxfps/bloqueio?label=vers%C3%A3o&color=BF5AF2&cacheSeconds=3600"></a>
   <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-30D158?logo=android&logoColor=white">
   <a href="https://github.com/Heatxfps/bloqueio/actions/workflows/build.yml"><img alt="Build" src="https://github.com/Heatxfps/bloqueio/actions/workflows/build.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-8E8E93"></a>
