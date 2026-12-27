@@ -62,6 +62,11 @@ data class VpnConfig(
      * está ligado com o servidor fora não passa internet; com a tela apagada ninguém percebe.
      */
     val probeOnlyScreenOff: Boolean = true,
+    /**
+     * Servidor fora: manter a VPN e trocar só o DNS dele pelo da Cloudflare que bloqueia malware e
+     * pornografia. Se nem assim houver internet, a VPN é desligada e o filtro continua valendo.
+     */
+    val backupDns: Boolean = true,
 )
 
 @Serializable

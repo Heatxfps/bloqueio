@@ -65,6 +65,70 @@ class PolicyManager(private val context: Context) {
         guard { dpm.setApplicationRestrictions(admin, vpnPackage, next) }
     }
 
+    /** O modo DNS de reserva está valendo (sobrevive a reinício do serviço). */
+    val isBackupDnsActive: Boolean get() = prefs.getBoolean(KEY_BACKUP_DNS, false)
+
+    /** O DNS privado do Android está fixado na Cloudflare com filtro. */
+    val isFilterDnsOn: Boolean
+        get() = isDeviceOwner &&
+            guard { dpm.getGlobalPrivateDnsMode(admin) } == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+            guard { dpm.getGlobalPrivateDnsHost(admin) } == FILTER_DNS_HOST
+
+    /** Entra no DNS de reserva: o Tailscale continua ligado, mas para de usar o DNS do servidor. */
+    fun beginBackupDns(vpnPackage: String) {
+        if (!isDeviceOwner) return
+        if (!isBackupDnsActive) {
+            val mode = guard { dpm.getGlobalPrivateDnsMode(admin) }
+            val host = guard { dpm.getGlobalPrivateDnsHost(admin) }
+                ?.takeIf { mode == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME && it != FILTER_DNS_HOST }
+            prefs.edit().putBoolean(KEY_BACKUP_DNS, true).putString(KEY_PREVIOUS_DNS, host).commit()
+        }
+        setTailscaleDns(vpnPackage, enabled = false)
+    }
+
+    /**
+     * Fixa o DNS privado na Cloudflare e impede trocá-lo em Configurações. BLOQUEANTE: o Android
+     * testa a conexão com o servidor (porta 853) antes de aceitar, e recusa se a rede a bloqueia.
+     */
+    fun enableFilterDns(): Boolean {
+        if (!isDeviceOwner) return false
+        val ok = isFilterDnsOn || guard { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, FILTER_DNS_HOST) } ==
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        if (ok) restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, true)
+        return ok
+    }
+
+    /** Devolve o DNS privado que a pessoa tinha (ou o automático). BLOQUEANTE. */
+    fun disableFilterDns() {
+        if (!isDeviceOwner) return
+        if (isFilterDnsOn) {
+            val previous = prefs.getString(KEY_PREVIOUS_DNS, null)
+            val restored = previous != null &&
+                guard { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, previous) } ==
+                DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+            if (!restored) guard { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }
+        }
+        restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, false)
+    }
+
+    /** Sai do DNS de reserva: volta o DNS do servidor pelo Tailscale. BLOQUEANTE. */
+    fun endBackupDns(vpnPackage: String) {
+        if (!isDeviceOwner || !isBackupDnsActive) return
+        disableFilterDns()
+        setTailscaleDns(vpnPackage, enabled = true)
+        prefs.edit().putBoolean(KEY_BACKUP_DNS, false).remove(KEY_PREVIOUS_DNS).commit()
+    }
+
+    /** Política gerenciada do Tailscale: "never" ignora o DNS da tailnet; sem a chave, vale o normal. */
+    private fun setTailscaleDns(vpnPackage: String, enabled: Boolean) {
+        val current = guard { dpm.getApplicationRestrictions(admin, vpnPackage) } ?: Bundle()
+        if (enabled != current.containsKey(KEY_TAILSCALE_DNS)) return
+        val next = Bundle(current).apply {
+            if (enabled) remove(KEY_TAILSCALE_DNS) else putString(KEY_TAILSCALE_DNS, "never")
+        }
+        guard { dpm.setApplicationRestrictions(admin, vpnPackage, next) }
+    }
+
     /**
      * Sincroniza a suspensão: suspende [desired] e libera o que o app suspendeu antes e não
      * está mais na lista. Nunca mexe em apps suspensos por outra origem.
@@ -133,6 +197,7 @@ class PolicyManager(private val context: Context) {
         if (!isDeviceOwner) return
         setHubAsHome(false)
         syncSuspended(emptySet())
+        endBackupDns("com.tailscale.ipn")
         guard { dpm.setAlwaysOnVpnPackage(admin, null, false) }
         guard { dpm.setApplicationRestrictions(admin, "com.tailscale.ipn", Bundle()) }
         listOf(
@@ -162,6 +227,11 @@ class PolicyManager(private val context: Context) {
         const val KEY_SUSPENDED = "suspended"
         const val KEY_PROTECTED = "protected"
         const val KEY_FORCE_ENABLED = "ForceEnabled"
+        const val KEY_TAILSCALE_DNS = "UseTailscaleDNSSettings"
+        const val KEY_BACKUP_DNS = "backup_dns"
+        const val KEY_PREVIOUS_DNS = "previous_private_dns"
+        /** 1.1.1.1 for Families: bloqueia malware e conteúdo adulto (os mesmos 1.1.1.3 / 1.0.0.3). */
+        const val FILTER_DNS_HOST = "family.cloudflare-dns.com"
         const val KEY_HUB = "hub_active"
         const val HUB_ALIAS = "dev.foco.bloqueio.ui.HubHome"
     }

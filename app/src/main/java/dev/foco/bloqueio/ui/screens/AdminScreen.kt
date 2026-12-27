@@ -465,11 +465,23 @@ private fun VpnSection(config: AppConfig, update: ((AppConfig) -> AppConfig) -> 
         header = "VPN Tailscale",
         footer = "O botão de desconectar do Tailscale fica desabilitado (política ForceEnabled). " +
             "Se o Wi‑Fi/dados tiver internet mas nada passar pela VPN ${vpn.failThreshold}× seguidas, " +
-            "o servidor caiu: o Tailscale é desligado e a volta é testada a cada ${vpn.retryMinutes} min. " +
-            "O teste liga o Tailscale por alguns segundos, e com o servidor fora a internet some nesse meio-tempo; " +
+            "o servidor caiu" + (
+                if (vpn.backupDns) {
+                    ": o DNS passa para o da Cloudflare, com a VPN ligada. Se nem assim houver internet, " +
+                        "a VPN é desligada e o filtro continua. "
+                } else {
+                    " e o Tailscale é desligado. "
+                }
+                ) +
+            "A volta é testada a cada ${vpn.retryMinutes} min; com o servidor fora, a internet some por alguns segundos no teste, e " +
             "com a tela apagada ninguém percebe.",
     ) {
         lockCell()
+        SwitchCell(
+            "DNS da Cloudflare na queda", vpn.backupDns,
+            { v -> update { it.copy(vpn = it.vpn.copy(backupDns = v)) } },
+            subtitle = "Bloqueia malware e pornografia enquanto o servidor estiver fora.",
+        )
         SwitchCell(
             "Testar só com a tela apagada", vpn.probeOnlyScreenOff,
             { v -> update { it.copy(vpn = it.vpn.copy(probeOnlyScreenOff = v)) } },

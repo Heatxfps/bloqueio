@@ -31,5 +31,6 @@ class ToggleTest {
         val old = json.decodeFromString(AppConfig.serializer(), """{"rules":[]}""")
         assertTrue(old.reenableAt.isEmpty())
         assertTrue(old.vpn.probeOnlyScreenOff)
+        assertTrue(old.vpn.backupDns)
     }
 }
