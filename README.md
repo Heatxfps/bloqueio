@@ -49,7 +49,7 @@ Sem anúncios, sem contas e sem servidor: tudo fica no seu celular.
 | 🏦 | **[Pasta segura](docs/funcionalidades/04-pasta-segura.md)** | Para os apps de banco: abrem num "ambiente limpo" (sem depuração nem opções do desenvolvedor) e funcionam até no descanso. |
 | 🛡️ | **[Proteção](docs/funcionalidades/06-protecao.md)** | Não desinstala, não volta às configurações de fábrica pelas Configurações e não entra em modo seguro. Bloqueie qualquer app, e a regra continua mesmo se ele for reinstalado. |
 | 🔐 | **[Admin](docs/funcionalidades/08-admin.md)** | Senha mestra com hash PBKDF2 e código de recuperação. Você só **adiciona** regras; para tirar, só o admin. |
-| 🌐 | **[VPN](docs/funcionalidades/01-vpn.md)** *(opcional)* | Trava o Tailscale ligado. Se o seu servidor cair, desliga sozinho para a internet não parar, e religa quando ele volta. |
+| 🌐 | **[VPN](docs/funcionalidades/01-vpn.md)** *(opcional)* | Trava o Tailscale ligado. Se o seu servidor de DNS cair, a VPN continua ligada e o DNS passa para o da Cloudflare com filtro até ele voltar. |
 | 📳 | **[Now Bar](docs/funcionalidades/10-now-bar.md)** | Cronômetro do foco na Now Bar da Samsung (One UI 8+). Fora do foco, a notificação mostra o anel das cotas em min:seg. |
 
 ## Instalar
@@ -80,7 +80,7 @@ O guia completo, com o caminho de cada menu e a solução dos erros comuns, est�
 <details>
 <summary><b>O app manda meus dados para algum lugar?</b></summary>
 
-Não. Não há servidor, conta nem análise de uso. O que a acessibilidade lê (qual app está aberto e se a tela é de Reels ou Shorts) fica só na memória do celular. O app não usa a internet para nada além de testar se a sua VPN está funcionando.
+Não. Não há servidor, conta nem análise de uso. O que a acessibilidade lê (qual app está aberto e se a tela é de Reels ou Shorts) fica só na memória do celular. O app não usa a internet para nada além de testar se a sua VPN e o seu servidor de DNS estão funcionando. Se esse servidor cair, o celular usa o DNS da Cloudflare até ele voltar.
 </details>
 
 <details>

@@ -29,7 +29,7 @@
 | `data` | Modelos (`Rule`, `AppConfig`) e `RulesRepository` (persistência JSON em `filesDir`) |
 | `security` | `PasswordVault` (PBKDF2 + código de recuperação) e `AdminSession` (desbloqueio temporário) |
 | `enforce` | `Enforcer` (regra de decisão pura e testável), `QuotaTracker`, `DistractionDetector` (Reels/Shorts), `ScheduleWindow` |
-| `vpn` | `TailscaleController` (intents do Tailscale) e `HostMonitor` (failover) |
+| `vpn` | `TailscaleController` (estado da VPN), `HostMonitor` (DNS de reserva na queda) e `DnsProbe` (teste direto do servidor) |
 | `securefolder` | `CleanEnvironment` (liga/desliga opções do desenvolvedor) |
 | `service` | `GuardService` (foreground), `GuardAccessibilityService`, `PackageReceiver`, `BootReceiver` |
 | `notify` | `NowBarNotifier` (Live Update / ProgressStyle) |

@@ -28,9 +28,9 @@ class ToggleTest {
 
     @Test fun `config antiga sem os campos novos ainda carrega`() {
         val json = Json { ignoreUnknownKeys = true }
-        val old = json.decodeFromString(AppConfig.serializer(), """{"rules":[]}""")
+        val old = json.decodeFromString(AppConfig.serializer(), """{"rules":[],"vpn":{"retryMinutes":5,"probeOnlyScreenOff":true}}""")
         assertTrue(old.reenableAt.isEmpty())
-        assertTrue(old.vpn.probeOnlyScreenOff)
-        assertTrue(old.vpn.backupDns)
+        assertTrue(old.vpn.enabled)
+        assertEquals("", old.vpn.serverIp)
     }
 }

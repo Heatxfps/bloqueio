@@ -66,9 +66,9 @@ class GuardService : Service() {
             NowBarNotifier.build(this, currentState(), monitor.state.value, inUse()),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
-        // Tela apagou: bom momento para testar se o servidor da VPN voltou (ninguém vê a queda).
+        // Tela acendeu ou apagou: confere o DNS na hora, sem esperar o ciclo.
         ContextCompat.registerReceiver(
-            this, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
+            this, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         ContextCompat.registerReceiver(
             this,
@@ -105,7 +105,7 @@ class GuardService : Service() {
         scope.launch {
             while (isActive) {
                 runCatching { monitor.tick(RulesRepository.config.value.vpn, screenOn()) }
-                delay(30_000)
+                delay(monitor.nextDelayMs(screenOn()))
             }
         }
     }
@@ -147,7 +147,7 @@ class GuardService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            scope.launch { runCatching { monitor.tick(RulesRepository.config.value.vpn, screenOn = false) } }
+            scope.launch { runCatching { monitor.tick(RulesRepository.config.value.vpn, screenOn()) } }
         }
     }
 

@@ -54,19 +54,11 @@ data class Quotas(
 data class VpnConfig(
     val enabled: Boolean = true,
     val tailscalePackage: String = "com.tailscale.ipn",
-    /** Falhas seguidas (sem internet pela VPN com a rede física ok) antes de desconectar. */
-    val failThreshold: Int = 4,
-    val retryMinutes: Int = 5,
     /**
-     * Testar a volta do servidor só com a tela apagada. O teste liga o Tailscale, e enquanto ele
-     * está ligado com o servidor fora não passa internet; com a tela apagada ninguém percebe.
+     * IP do servidor de DNS dentro do Tailscale (100.x.y.z). Com ele dá para testar se o servidor
+     * voltou sem mexer na internet. Vazio: o teste é às cegas, só com a tela apagada.
      */
-    val probeOnlyScreenOff: Boolean = true,
-    /**
-     * Servidor fora: manter a VPN e trocar só o DNS dele pelo da Cloudflare que bloqueia malware e
-     * pornografia. Se nem assim houver internet, a VPN é desligada e o filtro continua valendo.
-     */
-    val backupDns: Boolean = true,
+    val serverIp: String = "",
 )
 
 @Serializable

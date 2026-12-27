@@ -205,7 +205,6 @@ object NowBarNotifier {
             inWindow && sched.pausedUntil > now -> "Descanso pausado até ${hhmm(sched.pausedUntil)}"
             inWindow -> "Hora de descansar · libera às ${ScheduleWindow.format(sched.endMinute)}"
             vpn == VpnState.BACKUP_DNS -> "Servidor fora do ar · VPN ligada com DNS de reserva"
-            vpn == VpnState.FAILOVER -> "Servidor fora do ar · VPN desligada até ele voltar"
             adminUntil > now -> "Admin liberado até ${hhmm(adminUntil)}"
             toRest < PRE_REST_MIN * 60_000L ->
                 "Descanso às ${ScheduleWindow.format(sched.startMinute)} · em ${((toRest + 59_999) / 60_000)} min"

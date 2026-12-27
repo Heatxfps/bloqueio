@@ -139,8 +139,8 @@ fun HomeScreen() {
                 value = vpn.label,
                 valueColor = when (vpn) {
                     VpnState.PROTECTED -> Bloqueio.colors.successText
-                    VpnState.FAILOVER, VpnState.BACKUP_DNS -> Bloqueio.colors.warningText
-                    VpnState.PROBING, VpnState.CONNECTING -> Bloqueio.colors.accent
+                    VpnState.BACKUP_DNS -> Bloqueio.colors.warningText
+                    VpnState.CONNECTING -> Bloqueio.colors.accent
                     else -> Bloqueio.colors.secondaryLabel
                 },
             )

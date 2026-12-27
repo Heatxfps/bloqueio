@@ -73,6 +73,7 @@ import dev.foco.bloqueio.ui.components.TextButtonIos
 import dev.foco.bloqueio.ui.components.TextFieldCell
 import dev.foco.bloqueio.ui.theme.Bloqueio
 import dev.foco.bloqueio.ui.theme.BloqueioType
+import dev.foco.bloqueio.vpn.DnsProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -460,38 +461,32 @@ private fun reenableText(at: Long): String {
 
 @Composable
 private fun VpnSection(config: AppConfig, update: ((AppConfig) -> AppConfig) -> Unit, lockCell: @Composable () -> Unit) {
-    val vpn = config.vpn
+    val saved = config.vpn.serverIp
+    var ip by remember(saved) { mutableStateOf(saved) }
+    val valid = ip.isEmpty() || DnsProbe.isIp(ip)
     GroupedSection(
         header = "VPN Tailscale",
-        footer = "O botão de desconectar do Tailscale fica desabilitado (política ForceEnabled). " +
-            "Se o Wi‑Fi/dados tiver internet mas nada passar pela VPN ${vpn.failThreshold}× seguidas, " +
-            "o servidor caiu" + (
-                if (vpn.backupDns) {
-                    ": o DNS passa para o da Cloudflare, com a VPN ligada. Se nem assim houver internet, " +
-                        "a VPN é desligada e o filtro continua. "
-                } else {
-                    " e o Tailscale é desligado. "
-                }
-                ) +
-            "A volta é testada a cada ${vpn.retryMinutes} min; com o servidor fora, a internet some por alguns segundos no teste, e " +
-            "com a tela apagada ninguém percebe.",
+        footer = when {
+            !valid -> "Endereço inválido. Copie o IP do servidor no app do Tailscale, no formato 100.x.y.z."
+            saved.isEmpty() ->
+                "Preencha o IP do servidor (app do Tailscale, na lista de aparelhos). Sem ele, a volta do servidor " +
+                    "só é testada com a tela apagada, e o teste interrompe a internet por alguns segundos."
+            else ->
+                "O Tailscale nunca desliga. Se o servidor cair, o DNS passa para o da Cloudflare, que bloqueia malware e " +
+                    "pornografia. O servidor continua sendo testado, sem afetar a internet, e o DNS dele volta sozinho."
+        },
     ) {
         lockCell()
-        SwitchCell(
-            "DNS da Cloudflare na queda", vpn.backupDns,
-            { v -> update { it.copy(vpn = it.vpn.copy(backupDns = v)) } },
-            subtitle = "Bloqueia malware e pornografia enquanto o servidor estiver fora.",
+        TextFieldCell(
+            ip,
+            { v ->
+                ip = v.trim()
+                if (ip != saved && (ip.isEmpty() || DnsProbe.isIp(ip))) {
+                    update { it.copy(vpn = it.vpn.copy(serverIp = ip)) }
+                }
+            },
+            "100.x.y.z", label = "IP do servidor", keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done,
         )
-        SwitchCell(
-            "Testar só com a tela apagada", vpn.probeOnlyScreenOff,
-            { v -> update { it.copy(vpn = it.vpn.copy(probeOnlyScreenOff = v)) } },
-            subtitle = "Usando o celular, a internet não cai para testar o servidor.",
-        )
-        StepperCell("Testar retorno a cada", "${vpn.retryMinutes} min", {
-            update { it.copy(vpn = it.vpn.copy(retryMinutes = (it.vpn.retryMinutes - 1).coerceAtLeast(1))) }
-        }, {
-            update { it.copy(vpn = it.vpn.copy(retryMinutes = (it.vpn.retryMinutes + 1).coerceAtMost(60))) }
-        }, showDivider = false)
     }
 }
 

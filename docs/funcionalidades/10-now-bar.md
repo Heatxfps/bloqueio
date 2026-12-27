@@ -38,7 +38,7 @@ linha de contexto embaixo.
 
 1. Descanso pausado até 20:45
 2. Hora de descansar · libera às 04:00
-3. Servidor fora do ar · VPN desligada até ele voltar
+3. Servidor fora do ar · VPN ligada com DNS de reserva
 4. Admin liberado até 15:12
 5. Descanso às 20:00 · em 12 min (nos 15 min antes)
 6. Instagram está usando a cota de redes

@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.UserManager
+import android.provider.Settings
 import android.util.Log
 import dev.foco.bloqueio.data.AppConfig
 import dev.foco.bloqueio.data.RuleType
@@ -37,6 +38,8 @@ class PolicyManager(private val context: Context) {
         restriction(UserManager.DISALLOW_FACTORY_RESET, r.blockFactoryReset)
         restriction(UserManager.DISALLOW_SAFE_BOOT, r.blockSafeBoot)
         restriction(UserManager.DISALLOW_CONFIG_VPN, r.blockVpnConfig && config.vpn.enabled)
+        // DNS privado escolhido à mão passaria por cima do DNS do servidor.
+        restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, config.vpn.enabled)
         restriction(UserManager.DISALLOW_CONFIG_DATE_TIME, r.blockDateTime)
     }
 
@@ -65,68 +68,67 @@ class PolicyManager(private val context: Context) {
         guard { dpm.setApplicationRestrictions(admin, vpnPackage, next) }
     }
 
-    /** O modo DNS de reserva está valendo (sobrevive a reinício do serviço). */
-    val isBackupDnsActive: Boolean get() = prefs.getBoolean(KEY_BACKUP_DNS, false)
+    /** O DNS de reserva está valendo. Em disco, para sobreviver a reinício do serviço. */
+    var isBackupDnsActive: Boolean
+        get() = prefs.getBoolean(KEY_BACKUP_DNS, false)
+        set(on) {
+            if (on != isBackupDnsActive) prefs.edit().putBoolean(KEY_BACKUP_DNS, on).commit()
+        }
+
+    private val privateDnsHost: String?
+        get() = guard { dpm.getGlobalPrivateDnsHost(admin) }?.takeIf {
+            guard { dpm.getGlobalPrivateDnsMode(admin) } == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME
+        }
 
     /** O DNS privado do Android está fixado na Cloudflare com filtro. */
-    val isFilterDnsOn: Boolean
-        get() = isDeviceOwner &&
-            guard { dpm.getGlobalPrivateDnsMode(admin) } == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-            guard { dpm.getGlobalPrivateDnsHost(admin) } == FILTER_DNS_HOST
+    val isFilterDnsOn: Boolean get() = isDeviceOwner && privateDnsHost == FILTER_DNS_HOST
 
-    /** Entra no DNS de reserva: o Tailscale continua ligado, mas para de usar o DNS do servidor. */
-    fun beginBackupDns(vpnPackage: String) {
-        if (!isDeviceOwner) return
-        if (!isBackupDnsActive) {
-            val mode = guard { dpm.getGlobalPrivateDnsMode(admin) }
-            val host = guard { dpm.getGlobalPrivateDnsHost(admin) }
-                ?.takeIf { mode == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME && it != FILTER_DNS_HOST }
-            prefs.edit().putBoolean(KEY_BACKUP_DNS, true).putString(KEY_PREVIOUS_DNS, host).commit()
+    /**
+     * Fixa o DNS privado na Cloudflare com filtro. BLOQUEANTE.
+     *
+     * A API do Device Owner testa a conexão antes de aceitar, e com o servidor fora não há DNS
+     * para esse teste. Por isso tenta primeiro gravar a configuração direto (WRITE_SECURE_SETTINGS),
+     * o que exige soltar por um instante a trava de DNS privado.
+     */
+    fun setFilterDns(): Boolean {
+        if (!isDeviceOwner || isFilterDnsOn) return isDeviceOwner
+        restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, false)
+        try {
+            for (attempt in 1..3) {
+                val written = guard {
+                    val cr = context.contentResolver
+                    Settings.Global.putString(cr, "private_dns_specifier", FILTER_DNS_HOST) &&
+                        Settings.Global.putString(cr, "private_dns_mode", "hostname")
+                }
+                if (written == true && isFilterDnsOn) return true
+                Thread.sleep(200)
+            }
+            return guard { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, FILTER_DNS_HOST) } ==
+                DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        } finally {
+            restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, true)
         }
-        setTailscaleDns(vpnPackage, enabled = false)
+    }
+
+    /** Tira qualquer DNS privado fixo: volta a valer o DNS que o Tailscale entrega. BLOQUEANTE. */
+    fun clearFilterDns() {
+        if (!isDeviceOwner || privateDnsHost == null) return
+        guard { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }
     }
 
     /**
-     * Fixa o DNS privado na Cloudflare e impede trocá-lo em Configurações. BLOQUEANTE: o Android
-     * testa a conexão com o servidor (porta 853) antes de aceitar, e recusa se a rede a bloqueia.
+     * Política gerenciada do Tailscale: "never" ignora o DNS da tailnet; sem a chave, vale o
+     * normal. Retorna se mudou algo.
      */
-    fun enableFilterDns(): Boolean {
+    fun setTailscaleDns(vpnPackage: String, enabled: Boolean): Boolean {
         if (!isDeviceOwner) return false
-        val ok = isFilterDnsOn || guard { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, FILTER_DNS_HOST) } ==
-            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
-        if (ok) restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, true)
-        return ok
-    }
-
-    /** Devolve o DNS privado que a pessoa tinha (ou o automático). BLOQUEANTE. */
-    fun disableFilterDns() {
-        if (!isDeviceOwner) return
-        if (isFilterDnsOn) {
-            val previous = prefs.getString(KEY_PREVIOUS_DNS, null)
-            val restored = previous != null &&
-                guard { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, previous) } ==
-                DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
-            if (!restored) guard { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }
-        }
-        restriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS, false)
-    }
-
-    /** Sai do DNS de reserva: volta o DNS do servidor pelo Tailscale. BLOQUEANTE. */
-    fun endBackupDns(vpnPackage: String) {
-        if (!isDeviceOwner || !isBackupDnsActive) return
-        disableFilterDns()
-        setTailscaleDns(vpnPackage, enabled = true)
-        prefs.edit().putBoolean(KEY_BACKUP_DNS, false).remove(KEY_PREVIOUS_DNS).commit()
-    }
-
-    /** Política gerenciada do Tailscale: "never" ignora o DNS da tailnet; sem a chave, vale o normal. */
-    private fun setTailscaleDns(vpnPackage: String, enabled: Boolean) {
         val current = guard { dpm.getApplicationRestrictions(admin, vpnPackage) } ?: Bundle()
-        if (enabled != current.containsKey(KEY_TAILSCALE_DNS)) return
+        if (enabled != current.containsKey(KEY_TAILSCALE_DNS)) return false
         val next = Bundle(current).apply {
             if (enabled) remove(KEY_TAILSCALE_DNS) else putString(KEY_TAILSCALE_DNS, "never")
         }
         guard { dpm.setApplicationRestrictions(admin, vpnPackage, next) }
+        return true
     }
 
     /**
@@ -197,12 +199,14 @@ class PolicyManager(private val context: Context) {
         if (!isDeviceOwner) return
         setHubAsHome(false)
         syncSuspended(emptySet())
-        endBackupDns("com.tailscale.ipn")
+        clearFilterDns()
+        isBackupDnsActive = false
         guard { dpm.setAlwaysOnVpnPackage(admin, null, false) }
         guard { dpm.setApplicationRestrictions(admin, "com.tailscale.ipn", Bundle()) }
         listOf(
             UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT,
             UserManager.DISALLOW_CONFIG_VPN, UserManager.DISALLOW_CONFIG_DATE_TIME,
+            UserManager.DISALLOW_CONFIG_PRIVATE_DNS,
         ).forEach { restriction(it, false) }
         prefs.getStringSet(KEY_PROTECTED, emptySet()).orEmpty()
             .forEach { pkg -> guard { dpm.setUninstallBlocked(admin, pkg, false) } }
@@ -229,7 +233,6 @@ class PolicyManager(private val context: Context) {
         const val KEY_FORCE_ENABLED = "ForceEnabled"
         const val KEY_TAILSCALE_DNS = "UseTailscaleDNSSettings"
         const val KEY_BACKUP_DNS = "backup_dns"
-        const val KEY_PREVIOUS_DNS = "previous_private_dns"
         /** 1.1.1.1 for Families: bloqueia malware e conteúdo adulto (os mesmos 1.1.1.3 / 1.0.0.3). */
         const val FILTER_DNS_HOST = "family.cloudflare-dns.com"
         const val KEY_HUB = "hub_active"
