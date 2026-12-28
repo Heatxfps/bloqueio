@@ -36,4 +36,4 @@ O app é Device Owner e **não pode ser desinstalado** — portanto toda atualiz
 
 ## Versionamento
 
-SemVer. `versionName` no `app/build.gradle.kts`; tag `vX.Y.Z` dispara a Release com APK.
+SemVer. `versionName` no `app/build.gradle.kts`; quando uma versão nova chega à `main`, o GitHub Actions testa, compila, cria a tag `vX.Y.Z` e publica a Release com o APK e o texto de `.github/RELEASE_NOTES.md`. Suba também o `versionCode` e **só mude o `versionName` na `main` quando for para publicar**. Uma tag `v*` enviada à mão também publica.

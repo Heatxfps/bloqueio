@@ -53,17 +53,41 @@ jobs:
           name: bloqueio-apk
           path: bloqueio-*.apk
 
+      # Publica quando há uma versão nova: versionName ainda sem tag na main, ou uma tag v* enviada
+      # à mão. Outros commits na main só compilam.
+      - name: Ver se é versão nova
+        id: versao
+        if: github.event_name == 'push'
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            nome=$(sed -nE 's/^ *versionName = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/build.gradle.kts)
+            [ -n "$nome" ] || { echo "::error::versionName não encontrado"; exit 1; }
+            tag="v$nome"
+            existe=$(git ls-remote --tags origin "refs/tags/$tag")
+            if [ -n "$existe" ]; then echo "$tag já publicada"; exit 0; fi
+          fi
+          # APK com chave temporária não instala por cima de quem já usa o app.
+          [ -n "$BLOQUEIO_KEYSTORE" ] || { echo "::error::Sem a chave fixa, $tag não será publicada"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       # Nome fixo na Release: o link .../releases/latest/download/bloqueio.apk sempre
       # aponta para a versão mais nova (usado no README e no site).
-      - name: Nome fixo para download
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: cp bloqueio-${GITHUB_REF_NAME}.apk bloqueio.apk
+      - name: Nomes para download
+        if: steps.versao.outputs.tag != ''
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
+        run: |
+          mkdir publicar
+          cp app/build/outputs/apk/release/app-release.apk publicar/bloqueio.apk
+          cp app/build/outputs/apk/release/app-release.apk "publicar/bloqueio-$TAG.apk"
 
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.versao.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            bloqueio.apk
-            bloqueio-*.apk
+          tag_name: ${{ steps.versao.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          files: publicar/*.apk
           body_path: .github/RELEASE_NOTES.md

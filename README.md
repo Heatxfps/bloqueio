@@ -116,7 +116,7 @@ A Play Store não aceita apps que precisam virar Device Owner por adb. Por isso 
 | [PADROES.md](docs/PADROES.md) | Padrões de código, assinatura e como contribuir |
 | [LIMITACOES.md](docs/LIMITACOES.md) | O que o Android não deixa fazer e o que pode quebrar |
 
-**Compilar:** todo push compila no GitHub Actions (**Actions → Build APK → Artifacts**), e cada tag `v*` publica uma Release. Para compilar localmente (JDK 17 + Android SDK 36):
+**Compilar:** todo push compila no GitHub Actions (**Actions → Build APK → Artifacts**), e cada versão nova na `main` publica uma Release. Para compilar localmente (JDK 17 + Android SDK 36):
 
 ```bash
 gradle :app:assembleDebug
