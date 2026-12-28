@@ -117,16 +117,16 @@ class PolicyManager(private val context: Context) {
     }
 
     /**
-     * Política gerenciada do Tailscale: "never" ignora o DNS da tailnet; sem a chave, vale o
-     * normal. Retorna se mudou algo.
+     * Política gerenciada do Tailscale: "always" usa o DNS da tailnet, "never" o ignora. Nunca
+     * apagar a chave para voltar ao normal: o Tailscale grava o último valor nas preferências
+     * dele e, sem a chave, continuaria em "never". Retorna se mudou algo.
      */
     fun setTailscaleDns(vpnPackage: String, enabled: Boolean): Boolean {
         if (!isDeviceOwner) return false
         val current = guard { dpm.getApplicationRestrictions(admin, vpnPackage) } ?: Bundle()
-        if (enabled != current.containsKey(KEY_TAILSCALE_DNS)) return false
-        val next = Bundle(current).apply {
-            if (enabled) remove(KEY_TAILSCALE_DNS) else putString(KEY_TAILSCALE_DNS, "never")
-        }
+        val value = if (enabled) "always" else "never"
+        if (current.getString(KEY_TAILSCALE_DNS) == value) return false
+        val next = Bundle(current).apply { putString(KEY_TAILSCALE_DNS, value) }
         guard { dpm.setApplicationRestrictions(admin, vpnPackage, next) }
         return true
     }
@@ -199,10 +199,12 @@ class PolicyManager(private val context: Context) {
         if (!isDeviceOwner) return
         setHubAsHome(false)
         syncSuspended(emptySet())
+        // No meio de uma queda, deixa a ordem de voltar ao DNS do servidor (ver setTailscaleDns).
+        val tailscale = Bundle().apply { if (isBackupDnsActive) putString(KEY_TAILSCALE_DNS, "always") }
         clearFilterDns()
         isBackupDnsActive = false
         guard { dpm.setAlwaysOnVpnPackage(admin, null, false) }
-        guard { dpm.setApplicationRestrictions(admin, "com.tailscale.ipn", Bundle()) }
+        guard { dpm.setApplicationRestrictions(admin, "com.tailscale.ipn", tailscale) }
         listOf(
             UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT,
             UserManager.DISALLOW_CONFIG_VPN, UserManager.DISALLOW_CONFIG_DATE_TIME,

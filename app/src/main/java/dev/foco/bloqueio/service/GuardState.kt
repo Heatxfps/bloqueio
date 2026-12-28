@@ -8,5 +8,6 @@ object GuardState {
     /** Pacote em primeiro plano, informado pelo serviço de acessibilidade. */
     val foreground = MutableStateFlow<String?>(null)
     val vpn = MutableStateFlow(VpnState.CONNECTING)
+    val vpnDetail = MutableStateFlow("Ainda não testado")
     val accessibilityConnected = MutableStateFlow(false)
 }

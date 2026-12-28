@@ -99,6 +99,7 @@ class GuardService : Service() {
                 runCatching { refreshNowBar() }
             }
         }
+        scope.launch { monitor.detail.collect { GuardState.vpnDetail.value = it } }
         scope.launch { loop() }
         scope.launch { counter() }
         scope.launch { watchCleanEnvironment() }

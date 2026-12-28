@@ -59,6 +59,7 @@ import dev.foco.bloqueio.data.RulesRepository
 import dev.foco.bloqueio.enforce.ScheduleWindow
 import dev.foco.bloqueio.security.AdminSession
 import dev.foco.bloqueio.security.PasswordVault
+import dev.foco.bloqueio.service.GuardState
 import dev.foco.bloqueio.ui.components.AlertField
 import dev.foco.bloqueio.ui.components.Cell
 import dev.foco.bloqueio.ui.components.GroupedSection
@@ -463,6 +464,7 @@ private fun reenableText(at: Long): String {
 private fun VpnSection(config: AppConfig, update: ((AppConfig) -> AppConfig) -> Unit, lockCell: @Composable () -> Unit) {
     val saved = config.vpn.serverIp
     var ip by remember(saved) { mutableStateOf(saved) }
+    val detail by GuardState.vpnDetail.collectAsState()
     val valid = ip.isEmpty() || DnsProbe.isIp(ip)
     GroupedSection(
         header = "VPN Tailscale",
@@ -487,6 +489,7 @@ private fun VpnSection(config: AppConfig, update: ((AppConfig) -> AppConfig) -> 
             },
             "100.x.y.z", label = "IP do servidor", keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done,
         )
+        Cell("Último teste", subtitle = detail, showDivider = false)
     }
 }
 

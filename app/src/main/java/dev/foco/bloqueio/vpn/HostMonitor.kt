@@ -38,9 +38,14 @@ class HostMonitor(
     private val _state = MutableStateFlow(VpnState.CONNECTING)
     val state: StateFlow<VpnState> = _state.asStateFlow()
 
+    /** Resultado do último teste do servidor, para o admin saber por que o estado é esse. */
+    private val _detail = MutableStateFlow("Ainda não testado")
+    val detail: StateFlow<String> = _detail.asStateFlow()
+
     private var fails = 0
     private var goods = 0
     private var lastReturnAt = 0L
+    private var returnFailedAt = 0L
     private val mutex = Mutex()
 
     /** Espera até a próxima verificação: curta enquanto há dúvida, para a troca ser rápida. */
@@ -80,6 +85,7 @@ class HostMonitor(
 
         if (tailscale.isVpnActive() && tailscale.vpnDnsAnswers()) {
             fails = 0
+            _detail.value = "O DNS do servidor respondeu"
             set(VpnState.PROTECTED)
             return
         }
@@ -89,10 +95,14 @@ class HostMonitor(
             set(VpnState.OFFLINE)
             return
         }
+        // Tailscale ainda subindo (celular ligou, app atualizado) não é queda do servidor: espera mais.
+        val vpnUp = tailscale.isVpnActive()
+        val max = if (vpnUp) MAX_FAILS else MAX_FAILS_VPN_DOWN
         fails++
-        Log.w(TAG, "DNS do servidor sem resposta (VPN ligada=${tailscale.isVpnActive()}) $fails/$MAX_FAILS")
+        _detail.value = if (vpnUp) "O DNS do servidor não respondeu ($fails de $max)" else "Esperando o Tailscale conectar"
+        Log.w(TAG, "${_detail.value} $fails/$max")
         set(VpnState.CONNECTING)
-        if (fails < MAX_FAILS) return
+        if (fails < max) return
         reset()
         lastReturnAt = System.currentTimeMillis()
         if (useBackupDns(pkg)) policy.isBackupDnsActive = true
@@ -104,13 +114,23 @@ class HostMonitor(
         useBackupDns(pkg) // reaplica se algo mudou; sem efeito se já está valendo
         setBackupState()
 
-        val vpn = tailscale.vpnNetwork() ?: run { goods = 0; return }
+        val vpn = tailscale.vpnNetwork() ?: run {
+            goods = 0
+            _detail.value = "Esperando o Tailscale conectar"
+            return
+        }
+        // Acabou de falhar ao voltar: não fica trocando o DNS de lá para cá.
+        if (System.currentTimeMillis() - returnFailedAt < RETURN_COOLDOWN_MS) return
         val ready = if (DnsProbe.isIp(cfg.serverIp)) {
             // Pergunta direto ao servidor; a internet segue na Cloudflare o tempo todo.
-            goods = if (io { DnsProbe.answers(cfg.serverIp, vpn) }) goods + 1 else 0
+            val problem = io { DnsProbe.problem(cfg.serverIp, vpn) }
+            goods = if (problem == null) goods + 1 else 0
+            _detail.value = problem ?: "O servidor respondeu ($goods de $MIN_GOODS)"
+            Log.i(TAG, _detail.value)
             goods >= MIN_GOODS
         } else {
             // Sem o IP, o único teste é trocar de volta e ver. Só com a tela apagada.
+            _detail.value = "Falta o IP do servidor para testar com a tela ligada"
             !screenOn && System.currentTimeMillis() - lastReturnAt >= BLIND_RETRY_MS
         }
         if (!ready) return
@@ -118,10 +138,12 @@ class HostMonitor(
         lastReturnAt = System.currentTimeMillis()
         if (returnToServer(pkg)) {
             Log.i(TAG, "Servidor voltou: DNS dele de novo")
+            _detail.value = "O DNS do servidor respondeu"
             policy.isBackupDnsActive = false
             set(VpnState.PROTECTED)
         } else {
-            Log.i(TAG, "Servidor ainda não atende: segue no DNS de reserva")
+            Log.i(TAG, "Segue no DNS de reserva: ${_detail.value}")
+            returnFailedAt = System.currentTimeMillis()
             useBackupDns(pkg)
         }
     }
@@ -148,12 +170,16 @@ class HostMonitor(
     /** DNS do servidor primeiro; o filtro só sai com ele de volta no Tailscale. */
     private suspend fun returnToServer(pkg: String): Boolean {
         policy.setTailscaleDns(pkg, enabled = true)
-        if (!waitVpnDns(present = true)) return false
+        if (!waitVpnDns(present = true)) {
+            _detail.value = "O servidor respondeu, mas o Tailscale não voltou a usar o DNS dele"
+            return false
+        }
         io { policy.clearFilterDns() }
         repeat(3) {
             delay(500)
             if (tailscale.vpnDnsAnswers(timeoutMs = 2_500)) return true
         }
+        _detail.value = "O servidor responde direto, mas não pelo DNS do Tailscale"
         return false
     }
 
@@ -201,6 +227,8 @@ class HostMonitor(
     private companion object {
         const val TAG = "HostMonitor"
         const val MAX_FAILS = 3
+        const val MAX_FAILS_VPN_DOWN = 12
+        const val RETURN_COOLDOWN_MS = 60_000L
         /** Respostas seguidas antes de voltar: servidor ainda ligando não faz o DNS ir e vir. */
         const val MIN_GOODS = 3
         const val BLIND_RETRY_MS = 5 * 60_000L

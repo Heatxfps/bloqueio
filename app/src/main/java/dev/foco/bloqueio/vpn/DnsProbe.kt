@@ -5,6 +5,8 @@ import android.net.InetAddresses
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.net.PortUnreachableException
+import java.net.SocketTimeoutException
 import kotlin.random.Random
 
 /**
@@ -16,8 +18,11 @@ object DnsProbe {
 
     fun isIp(s: String) = InetAddresses.isNumericAddress(s)
 
-    /** O servidor [ip] respondeu, pela rede [via], com um endereço válido? BLOQUEANTE. */
-    fun answers(ip: String, via: Network, timeoutMs: Int = 2_500): Boolean = runCatching {
+    /**
+     * Pergunta ao servidor [ip] pela rede [via]. Retorna null se ele respondeu com um endereço
+     * válido, ou o motivo da falha para mostrar ao admin. BLOQUEANTE.
+     */
+    fun problem(ip: String, via: Network, timeoutMs: Int = 2_500): String? = try {
         DatagramSocket().use { socket ->
             via.bindSocket(socket)
             socket.soTimeout = timeoutMs
@@ -28,9 +33,15 @@ object DnsProbe {
             socket.send(DatagramPacket(q, q.size))
             val r = DatagramPacket(ByteArray(1500), 1500)
             socket.receive(r)
-            isAnswer(r.data, r.length, id)
+            if (isAnswer(r.data, r.length, id)) null else "O servidor respondeu com erro de DNS"
         }
-    }.getOrDefault(false)
+    } catch (_: SocketTimeoutException) {
+        "O servidor não respondeu no IP $ip"
+    } catch (_: PortUnreachableException) {
+        "Não há DNS atendendo no IP $ip"
+    } catch (e: Exception) {
+        "Falha no teste: ${e.message ?: e.javaClass.simpleName}"
+    }
 
     /** Mensagem DNS (RFC 1035): uma pergunta do tipo A, com recursão. */
     fun query(id: Int, host: String): ByteArray {
