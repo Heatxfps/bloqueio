@@ -44,7 +44,7 @@
       <g class="row r2">
         <rect x="280" y="262" width="320" height="58" rx="16" fill="#fff" fill-opacity=".06"/>
         <text x="302" y="287" font-weight="700" fill="#fff">VPN travada</text>
-        <text x="302" y="308" font-size="14" fill="#fff" fill-opacity=".55">Tailscale sempre ligado, com failover</text>
+        <text x="302" y="308" font-size="14" fill="#fff" fill-opacity=".55">Tailscale sempre ligado, com DNS de reserva</text>
       </g>
       <g class="row r3">
         <rect x="280" y="330" width="320" height="58" rx="16" fill="#fff" fill-opacity=".06"/>

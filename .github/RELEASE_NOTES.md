@@ -4,7 +4,14 @@
 
 > ⚠️ Instalar o APK **não** basta. O Bloqueio só consegue travar a VPN, impedir a desinstalação e suspender apps depois de virar **Device Owner** pelo computador. Para isso, siga o **[passo a passo de instalação](https://github.com/Heatxfps/bloqueio/blob/main/docs/INSTALACAO.md)** (uns 15 minutos).
 
-## O que mudou na 1.0.4
+## O que mudou na 1.0.5
+
+- **O Tailscale não desliga mais quando o seu servidor de DNS cai.** Só o DNS muda, para o da Cloudflare que bloqueia malware e pornografia, e volta sozinho quando o servidor responde.
+- **Teste da volta sem afetar a internet.** Preencha o **IP do servidor** (100.x.y.z) em **Admin › VPN Tailscale**. Sem ele, a volta só é testada com a tela apagada. **Último teste** mostra o motivo do estado atual.
+- **DNS travado.** Com a trava da VPN ligada, não dá para trocar o DNS privado do Android nem desligar o DNS do Tailscale. Um DNS privado que já estivesse configurado é retirado.
+- **Atenção:** se o seu servidor também é o *exit node*, a internet para enquanto ele estiver fora, porque a VPN não é mais desligada. Com o servidor fora, redes que bloqueiam a porta 853 também ficam sem internet. Exige Tailscale 1.78 ou mais novo.
+
+### Na 1.0.4
 
 - **Apps confundidos com jogo.** Alguns apps vêm marcados como jogo sem ser (ex.: nível de bolha). Em **Regras › Jogos**, o admin toca em **Não é jogo** e o app sai da cota. Para voltar a contar, não precisa de senha.
 - **VPN sem queda enquanto você usa o celular.** O teste de volta do servidor ficou curto (para no primeiro sucesso) e, por padrão, só roda com a tela apagada (**Admin › VPN › Testar só com a tela apagada**).
@@ -29,7 +36,7 @@ Quem já tem uma versão anterior só precisa instalar por cima: `adb install -r
 - **Modos de foco**: Parcial, Total e Bloquear, com cronômetro na **Now Bar** (One UI 8+).
 - **Horário de descanso**, com um Hub que só deixa abertos os apps essenciais.
 - **Pasta segura** com ambiente limpo, para os apps de banco.
-- **VPN travada no Tailscale**, com failover automático quando o servidor cai (opcional).
+- **VPN travada no Tailscale**, com DNS de reserva filtrado quando o seu servidor de DNS cai (opcional).
 - **Proteção contra desinstalação** e um **Admin** com senha mestra e código de recuperação.
 
 O APK é assinado sempre com a mesma chave, então as próximas versões instalam por cima desta.
