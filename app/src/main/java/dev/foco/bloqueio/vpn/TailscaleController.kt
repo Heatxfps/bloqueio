@@ -44,7 +44,7 @@ class TailscaleController(private val context: Context) {
      * O DNS da VPN responde agora? Ignora o cache do Android: uma resposta guardada faria o
      * servidor parecer no ar.
      */
-    suspend fun vpnDnsAnswers(timeoutMs: Long = 4_000): Boolean {
+    suspend fun vpnDnsAnswers(timeoutMs: Long = 2_500): Boolean {
         val net = vpnNetwork() ?: return false
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { cont ->

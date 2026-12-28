@@ -50,8 +50,9 @@ class HostMonitor(
 
     /** Espera até a próxima verificação: curta enquanto há dúvida, para a troca ser rápida. */
     fun nextDelayMs(screenOn: Boolean): Long = when {
-        fails > 0 || goods > 0 -> 5_000
-        screenOn -> 15_000
+        fails > 0 -> 1_000
+        goods > 0 -> 2_000
+        screenOn -> 5_000
         else -> 30_000
     }
 
@@ -185,10 +186,10 @@ class HostMonitor(
 
     /** O Tailscale refaz a interface ao receber a política; espera até 15 s. */
     private suspend fun waitVpnDns(present: Boolean): Boolean {
-        repeat(30) {
+        repeat(60) {
             if (!tailscale.isVpnActive()) return false
             if (tailscale.vpnHasDns() == present) return true
-            delay(500)
+            delay(250)
         }
         Log.w(TAG, "O Tailscale não aplicou a troca de DNS (precisa da versão 1.78 ou mais nova)")
         return false
@@ -227,8 +228,8 @@ class HostMonitor(
     private companion object {
         const val TAG = "HostMonitor"
         const val MAX_FAILS = 3
-        const val MAX_FAILS_VPN_DOWN = 12
-        const val RETURN_COOLDOWN_MS = 60_000L
+        const val MAX_FAILS_VPN_DOWN = 30
+        const val RETURN_COOLDOWN_MS = 30_000L
         /** Respostas seguidas antes de voltar: servidor ainda ligando não faz o DNS ir e vir. */
         const val MIN_GOODS = 3
         const val BLIND_RETRY_MS = 5 * 60_000L
