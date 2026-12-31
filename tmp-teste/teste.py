@@ -35,7 +35,13 @@ def hidekb():
     if 'mInputShown=true' in sh('dumpsys input_method | grep mInputShown'): sh('input keyevent 4'); time.sleep(1)
 def admin():
     hidekb()
-    if 'Senha mestra' not in texts() and not any('Desbloqueado' in x for x in texts()): tap('Admin',last=True)
+    if 'Senha mestra' not in texts(): tap('Admin',last=True)
+def trancar():
+    for _ in range(8):
+        t=texts()
+        if 'Senha mestra' in t: return
+        if any('Desbloqueado' in x for x in t): tap('Bloquear'); continue
+        sh('input swipe 540 700 540 1700 250'); time.sleep(.6)
 def restart():
     a=sh(f'pidof {P}'); sh(f'am force-stop {P}'); time.sleep(1); b=sh(f'pidof {P}'); sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(3); return a,b
 def field():
@@ -47,7 +53,7 @@ def login(pw,tag,fresh=True):
     for lb in ('Cancelar','Já anotei'):
         if lb in t: tap(lb)
     admin()
-    if 'Bloquear' in texts(): sh('input swipe 540 700 540 1700 250'); tap('Bloquear')
+    trancar()
     tap('Senha mestra'); antes=field(); sh(f"input text '{pw}'"); time.sleep(.5)
     f=field(); print(f'   [{tag}] campo antes={len(antes or "")} depois={len(f or "")} senha={len(pw)}',flush=True)
     sh('input keyevent 66'); time.sleep(3)
@@ -71,7 +77,7 @@ def log():
     for lb in ('Cancelar','Já anotei'):
         if lb in t: tap(lb)
     admin()
-    if 'Bloquear' in texts(): sh('input swipe 540 700 540 1700 250'); tap('Bloquear')
+    trancar()
     sh('input swipe 540 1700 540 900 250'); time.sleep(1); shot('registro')
     return ' | '.join(texts())
 def change(cur,new,rep=None):
