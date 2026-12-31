@@ -14,20 +14,7 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: "17"}
-      - uses: gradle/actions/setup-gradle@v4
-        with: {gradle-version: "8.14.3"}
-      - name: APKs
-        env:
-          KEYSTORE_B64: ${{ secrets.BLOQUEIO_KEYSTORE_B64 }}
-          BLOQUEIO_KEYSTORE_PASSWORD: ${{ secrets.BLOQUEIO_KEYSTORE_PASSWORD }}
-        run: |
-          curl -sSfL -o v105.apk https://github.com/Heatxfps/bloqueio/releases/download/v1.0.5/bloqueio.apk
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/b.p12"; export BLOQUEIO_KEYSTORE="$RUNNER_TEMP/b.p12"
-          gradle -q :app:testDebugUnitTest :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v106.apk
-          sed -i 's/versionCode = 8/versionCode = 9/' app/build.gradle.kts
-          gradle -q :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v107.apk; gradle --stop; ls -l *.apk
+      - run: curl -sSfL -o v105.apk https://github.com/Heatxfps/bloqueio/releases/download/v1.0.5/bloqueio.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -35,7 +22,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: python3 tmp-teste/teste.py
+          script: python3 tmp-teste/diag.py
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: telas, path: telas}
