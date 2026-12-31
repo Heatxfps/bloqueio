@@ -27,7 +27,7 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/b.p12"; export BLOQUEIO_KEYSTORE="$RUNNER_TEMP/b.p12"
           gradle -q :app:testDebugUnitTest :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v106.apk
           sed -i 's/versionCode = 8/versionCode = 9/' app/build.gradle.kts
-          gradle -q :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v107.apk; ls -l *.apk
+          gradle -q :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v107.apk; gradle --stop; ls -l *.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

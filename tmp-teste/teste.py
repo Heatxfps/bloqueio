@@ -18,7 +18,10 @@ def texts(): return [a.get('text') or a.get('content-desc') for a in nodes() if 
 def tap(label,wait=10,last=False):
     end=time.time()+wait
     while time.time()<end:
-        m=[a for a in nodes() if label in (a.get('text'),a.get('content-desc'))]
+        ns=nodes(); w=[a for a in ns if a.get('text')=='Wait']
+        if w and any("isn't responding" in (a.get('text') or '') for a in ns):
+            x1,y1,x2,y2=map(int,re.findall(r'\d+',w[0]['bounds'])); sh(f'input tap {(x1+x2)//2} {(y1+y2)//2}'); time.sleep(2); continue
+        m=[a for a in ns if label in (a.get('text'),a.get('content-desc'))]
         if m:
             x1,y1,x2,y2=map(int,re.findall(r'\d+',m[-1 if last else 0]['bounds'])); sh(f'input tap {(x1+x2)//2} {(y1+y2)//2}'); time.sleep(.8); return True
         time.sleep(.5)
@@ -36,6 +39,7 @@ def login(pw,tag):
     if any('restantes' in x and 'Desbloqueado' in x for x in t): return 'ENTROU'
     return 'FALHOU '+str([x for x in t if 'ncorreta' in x or 'tentativas' in x] or t[:15])
 adb('root'); time.sleep(3); adb('wait-for-device')
+sh('settings put global hide_error_dialogs 1'); time.sleep(15)
 sh('settings put global auto_time 0; date 010612002027.00')
 
 ok=True
@@ -57,6 +61,7 @@ sh(f'pm grant {P} android.permission.WRITE_SECURE_SETTINGS; pm grant {P} android
 sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(4)
 fill('Senha',A); fill('Confirmar senha',A); sh('input keyevent 66'); time.sleep(4)
 code=next((x for x in texts() if re.fullmatch(r'(\w{5}-){3}\w{5}',x)),''); check('codigo lido',code)
+if not code: shot('inicio'); raise SystemExit('a senha nao foi criada')
 tap('Já anotei'); time.sleep(1); tap('Continuar sem ativar',5) or tap('Começar a usar',3)
 check('1.0.5 entra com A',login(A,'a')=='ENTROU'); change(A,B)
 adb('install','-r','v106.apk'); time.sleep(4)
