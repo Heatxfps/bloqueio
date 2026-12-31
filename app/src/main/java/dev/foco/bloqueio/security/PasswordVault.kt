@@ -18,15 +18,33 @@ class PasswordVault(context: Context) {
         data class LockedOut(val seconds: Long) : Result
     }
 
+    /** Como a senha atual foi definida. */
+    enum class Origin(val label: String) {
+        CREATED("no primeiro uso"),
+        CHANGED("com a senha anterior"),
+        RECOVERY("pelo código de recuperação"),
+    }
+
+    data class LastChange(val at: Long, val origin: Origin)
+
     private val prefs = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
     private val random = SecureRandom()
 
     fun isSetUp() = prefs.contains(KEY_HASH)
 
+    /** Última vez que a senha mudou. Null se foi antes de este registro existir (1.0.6). */
+    fun lastChange(): LastChange? {
+        val origin = Origin.entries.firstOrNull { it.name == prefs.getString(KEY_CHANGED_BY, null) } ?: return null
+        return LastChange(prefs.getLong(KEY_CHANGED_AT, 0), origin)
+    }
+
+    /** Senhas ou códigos errados desde a última vez que alguém acertou. */
+    fun failedAttempts(): Int = prefs.getInt(KEY_FAILS, 0)
+
     /** Cria a senha e retorna o código de recuperação (mostrar uma única vez). */
     fun setup(password: String): String {
         require(password.length >= MIN_LENGTH) { "A senha precisa de pelo menos $MIN_LENGTH caracteres" }
-        storePassword(password)
+        storePassword(password, Origin.CREATED)
         return newRecoveryCode()
     }
 
@@ -47,7 +65,7 @@ class PasswordVault(context: Context) {
         val r = verify(current)
         if (r == Result.Ok) {
             require(newPassword.length >= MIN_LENGTH)
-            storePassword(newPassword)
+            storePassword(newPassword, Origin.CHANGED)
         }
         return r
     }
@@ -63,17 +81,20 @@ class PasswordVault(context: Context) {
             return null
         }
         require(newPassword.length >= MIN_LENGTH)
-        storePassword(newPassword)
+        storePassword(newPassword, Origin.RECOVERY)
         prefs.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, 0).apply()
         return newRecoveryCode()
     }
 
-    private fun storePassword(password: String) {
+    /** commit: a troca já está no disco quando a tela confirma, mesmo que o app seja morto em seguida. */
+    private fun storePassword(password: String, origin: Origin) {
         val salt = ByteArray(16).also(random::nextBytes)
         prefs.edit()
             .putString(KEY_SALT, encode(salt))
             .putString(KEY_HASH, encode(pbkdf2(password, salt)))
-            .apply()
+            .putLong(KEY_CHANGED_AT, System.currentTimeMillis())
+            .putString(KEY_CHANGED_BY, origin.name)
+            .commit()
     }
 
     private fun newRecoveryCode(): String {
@@ -82,7 +103,7 @@ class PasswordVault(context: Context) {
         prefs.edit()
             .putString(KEY_REC_SALT, encode(salt))
             .putString(KEY_REC_HASH, encode(pbkdf2(raw, salt)))
-            .apply()
+            .commit()
         return raw.chunked(5).joinToString("-")
     }
 
@@ -119,6 +140,8 @@ class PasswordVault(context: Context) {
         private const val KEY_REC_HASH = "rec_hash"
         private const val KEY_REC_SALT = "rec_salt"
         private const val KEY_FAILS = "fails"
+        private const val KEY_CHANGED_AT = "changed_at"
+        private const val KEY_CHANGED_BY = "changed_by"
         private const val KEY_LOCK_UNTIL = "lock_until"
     }
 }
