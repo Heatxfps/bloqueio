@@ -78,6 +78,9 @@ import dev.foco.bloqueio.vpn.DnsProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.Instant
 
 @Composable
 fun AdminScreen(vault: PasswordVault) {
@@ -96,6 +99,8 @@ private fun AdminLogin(vault: PasswordVault) {
     val minutes = listOf(5, 15, 30)
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    // Muda a cada tentativa, para o registro abaixo ser relido.
+    var attempts by remember { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
 
     // PBKDF2 (120 mil iterações) roda fora da thread principal; o botão mostra o progresso.
@@ -105,6 +110,7 @@ private fun AdminLogin(vault: PasswordVault) {
         scope.launch {
             val r = withContext(Dispatchers.Default) { vault.verify(pw) }
             busy = false
+            attempts++
             when (r) {
                 PasswordVault.Result.Ok -> {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -153,11 +159,13 @@ private fun AdminLogin(vault: PasswordVault) {
         )
         Spacer(Modifier.height(10.dp))
         TintedButton("Esqueci a senha", icon = Icons.Rounded.Key) { recovering = true }
+        PasswordLog(remember(attempts) { vault.lastChange() }, remember(attempts) { vault.failedAttempts() })
     }
 
     if (recovering) {
         var code by remember { mutableStateOf("") }
         var np by remember { mutableStateOf("") }
+        var np2 by remember { mutableStateOf("") }
         var msg by remember { mutableStateOf<String?>(null) }
         IosAlert(
             title = "Redefinir senha",
@@ -166,17 +174,21 @@ private fun AdminLogin(vault: PasswordVault) {
             content = {
                 AlertField(code, { code = it }, "XXXXX-XXXXX-XXXXX-XXXXX")
                 AlertField(np, { np = it }, "Nova senha", secure = true)
+                AlertField(np2, { np2 = it }, "Repetir nova senha", secure = true)
             },
         ) {
             TextButtonIos(if (busy) "Verificando…" else "Redefinir") {
                 if (busy) return@TextButtonIos
                 if (np.length < PasswordVault.MIN_LENGTH) {
                     msg = "A nova senha precisa de ${PasswordVault.MIN_LENGTH}+ caracteres."
+                } else if (np != np2) {
+                    msg = "As senhas novas não são iguais."
                 } else {
                     busy = true
                     scope.launch {
                         val c = withContext(Dispatchers.Default) { vault.resetWithRecovery(code, np) }
                         busy = false
+                        attempts++
                         if (c == null) msg = "Código inválido (ou muitas tentativas)." else {
                             recovering = false
                             newCode = c
@@ -190,6 +202,24 @@ private fun AdminLogin(vault: PasswordVault) {
 
     newCode?.let { code ->
         NewRecoveryCodeAlert(code) { newCode = null }
+    }
+}
+
+/**
+ * Visível sem senha, de propósito: se a senha "não funciona" e a data não mudou, ela continua a
+ * mesma e o erro é de digitação; se a data mudou, alguém a trocou.
+ */
+@Composable
+private fun PasswordLog(change: PasswordVault.LastChange?, fails: Int) {
+    GroupedSection(header = "Registro da senha", footer = "Atualizar o app não muda a senha nem este registro.") {
+        Cell(
+            if (change?.origin == PasswordVault.Origin.CREATED) "Senha criada" else "Última troca de senha",
+            subtitle = change?.let {
+                val t = Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault())
+                "${DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm").format(t)}, ${it.origin.label}"
+            } ?: "Nenhuma desde que o registro começou (versão 1.0.6)",
+        )
+        Cell("Tentativas erradas", subtitle = "Desde a última vez que alguém acertou", value = "$fails", showDivider = false)
     }
 }
 
@@ -371,15 +401,21 @@ private fun AdminPanel(vault: PasswordVault) {
     if (changingPw) {
         var cur by remember { mutableStateOf("") }
         var np by remember { mutableStateOf("") }
+        var np2 by remember { mutableStateOf("") }
         var msg by remember { mutableStateOf<String?>(null) }
         IosAlert("Trocar senha", msg, onDismiss = { changingPw = false }, content = {
             AlertField(cur, { cur = it }, "Senha atual", secure = true)
             AlertField(np, { np = it }, "Nova senha", secure = true)
+            AlertField(np2, { np2 = it }, "Repetir nova senha", secure = true)
         }) {
             TextButtonIos(if (busy) "Salvando…" else "Salvar") {
                 if (busy) return@TextButtonIos
                 if (np.length < PasswordVault.MIN_LENGTH) {
                     msg = "Mínimo de ${PasswordVault.MIN_LENGTH} caracteres."
+                    return@TextButtonIos
+                }
+                if (np != np2) {
+                    msg = "As senhas novas não são iguais."
                     return@TextButtonIos
                 }
                 busy = true

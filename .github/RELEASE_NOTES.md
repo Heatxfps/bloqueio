@@ -4,7 +4,13 @@
 
 > ⚠️ Instalar o APK **não** basta. O Bloqueio só consegue travar a VPN, impedir a desinstalação e suspender apps depois de virar **Device Owner** pelo computador. Para isso, siga o **[passo a passo de instalação](https://github.com/Heatxfps/bloqueio/blob/main/docs/INSTALACAO.md)** (uns 15 minutos).
 
-## O que mudou na 1.0.5
+## O que mudou na 1.0.6
+
+- **Registro da senha.** A tela do Admin mostra, sem precisar entrar, quando a senha foi trocada, por qual meio, e quantas tentativas erradas houve. O registro continua ao atualizar o app.
+- **Ver a senha.** Um botão de olho mostra o que foi digitado.
+- **Confirmação ao trocar.** Trocar ou redefinir a senha agora pede a nova duas vezes, para um erro de digitação não virar a senha.
+
+### Na 1.0.5
 
 - **O Tailscale não desliga mais quando o seu servidor de DNS cai.** Só o DNS muda, para o da Cloudflare que bloqueia malware e pornografia, e volta sozinho quando o servidor responde.
 - **Teste da volta sem afetar a internet.** Preencha o **IP do servidor** (100.x.y.z) em **Admin › VPN Tailscale**. Sem ele, a volta só é testada com a tela apagada. **Último teste** mostra o motivo do estado atual.

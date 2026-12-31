@@ -6,7 +6,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -34,6 +37,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -63,6 +70,8 @@ fun TextFieldCell(
     imeAction: ImeAction = ImeAction.Default,
     onImeAction: (() -> Unit)? = null,
 ) {
+    // Senha: escondida por padrão; o olho mostra para conferir o que foi digitado.
+    var visible by remember { mutableStateOf(false) }
     Row(
         modifier
             .fillMaxWidth()
@@ -83,7 +92,7 @@ fun TextFieldCell(
                 singleLine = true,
                 textStyle = BloqueioType.body.copy(color = Bloqueio.colors.label),
                 cursorBrush = SolidColor(Bloqueio.colors.accent),
-                visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
+                visualTransformation = if (secure && !visible) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (secure) KeyboardType.Password else keyboardType,
                     imeAction = imeAction,
@@ -94,6 +103,22 @@ fun TextFieldCell(
                     .fillMaxWidth()
                     .semantics { contentDescription = label ?: placeholder },
             )
+        }
+        if (secure) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { visible = !visible },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (visible) "Esconder $placeholder" else "Mostrar $placeholder",
+                    tint = Bloqueio.colors.secondaryLabel,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
