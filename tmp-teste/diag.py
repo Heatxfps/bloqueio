@@ -71,7 +71,7 @@ def change(cur,new,rep=None):
     down(); tap('Trocar senha mestra'); fill('Senha atual',cur); fill('Nova senha',new)
     if rep is not None: fill('Repetir nova senha',rep)
     shot('troca'); tap('Salvar'); time.sleep(3); t=texts(); shot('troca-fim'); return t
-print(adb('install','v105.apk')); print(sh(f'dpm set-device-owner {P}/.admin.BloqueioAdminReceiver'))
+print(adb('install','v106.apk')); print(sh(f'dpm set-device-owner {P}/.admin.BloqueioAdminReceiver'))
 sh(f'pm grant {P} android.permission.WRITE_SECURE_SETTINGS; pm grant {P} android.permission.POST_NOTIFICATIONS; appops set {P} GET_USAGE_STATS allow')
 sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(4)
 fill('Senha',A); fill('Confirmar senha',A); sh('input keyevent 66'); time.sleep(4)
@@ -83,22 +83,19 @@ import hashlib,base64,itertools
 def raw():
     x=sh(f'cat /data/data/{P}/shared_prefs/vault.xml'); return dict(re.findall(r'<string name="(\w+)">([^<]*)',x))
 def h(pw,salt): return hashlib.pbkdf2_hmac('sha256',pw.encode(),salt,120000,32)
-def acha(nome,alvo,outra):
-    v=raw(); salt=base64.b64decode(html.unescape(v['salt']).strip()); alv=base64.b64decode(html.unescape(v['hash']).strip())
-    c=[alvo,outra,alvo+outra,outra+alvo,alvo.lower(),alvo.upper(),alvo.swapcase()]
-    c+=[alvo[:k]+alvo[k].swapcase()+alvo[k+1:] for k in range(len(alvo))]
-    c+=[alvo[:k]+alvo[k+1:] for k in range(len(alvo))]
-    c+=[alvo[:k]+alvo[k+1]+alvo[k]+alvo[k+2:] for k in range(len(alvo)-1)]
-    c+=[alvo[:k]+x+alvo[k:] for k in range(len(alvo)+1) for x in ' \n.-']
-    c+=[alvo[k:]+alvo[:k] for k in range(1,len(alvo))]
-    c+=[alvo[:k]+x+alvo[k+1:] for k in range(len(alvo)) for x in '_ –—.']
-    r=next((x for x in c if h(x,salt)==alv),None)
-    print('GRAVADO',nome,'esperado',repr(alvo),'encontrado',repr(r),flush=True)
-acha('criacao',A,B)
-print('login A:',login(A,'a'))
-t=change(A,B); print('fim troca',[x for x in t if 'alterada' in x or 'ncorreta' in x or 'guarde' in x]); acha('troca',B,A); time.sleep(3); acha('troca+3s',B,A)
-restart(); 
-print('login B:',login(B,'b')); print(raw())
-sh('dumpsys input_method | grep -i mCurId'); 
-adb('install','-r','v105.apk'); time.sleep(4); acha('atualizado',B,A); print('login B apos atualizar:',login(B,'b2'))
-print('login B de novo:',login(B,'b3'))
+
+def conteudo():
+    for a in nodes():
+        if a.get('text') and (a.get('class','').endswith('EditText')): return a['text']
+    return ''
+def passo(pw,como):
+    tap('Senha mestra'); sh(f"input text '{pw}'"); time.sleep(.6)
+    tap('Mostrar Senha mestra',3); c=conteudo(); shot('visto')
+    if como=='enter': sh('input keyevent 66')
+    else: tap('Desbloquear')
+    time.sleep(3); t=texts(); shot('fim')
+    print('PASSO',como,'digitei',repr(pw),'campo',repr(c),'->',[x for x in t if 'ncorreta' in x or 'tentativas.' in x or 'Desbloqueado' in x],'| depois',repr(conteudo()),'fails',vault().get('fails'),flush=True)
+    if 'Bloquear' in t: tap('Bloquear')
+tap('Admin',last=True)
+for como in ('enter','botao'):
+    passo(A,como); passo('errada99',como); passo(A,como); passo(A,como); passo('errada99',como); restart(); passo(A,como)
