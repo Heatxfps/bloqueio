@@ -332,6 +332,7 @@ private fun PauseAlert(onDismiss: () -> Unit) {
             scope.launch {
                 val r = withContext(Dispatchers.Default) { vault.verify(pw) }
                 busy = false
+                pw = "" // sobra escondida se juntaria à próxima tentativa
                 when (r) {
                     PasswordVault.Result.Ok -> {
                         AdminSession.unlock(1)

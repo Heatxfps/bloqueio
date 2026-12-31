@@ -6,6 +6,7 @@
 
 ## O que mudou na 1.0.6
 
+- **Senha certa recusada depois de um erro.** O campo guardava, escondido, o que tinha sido digitado antes, e a nova tentativa se juntava a ele. Agora ele esvazia a cada tentativa e ao sair do app.
 - **Registro da senha.** A tela do Admin mostra, sem precisar entrar, quando a senha foi trocada, por qual meio, e quantas tentativas erradas houve. O registro continua ao atualizar o app.
 - **Ver a senha.** Um botão de olho mostra o que foi digitado.
 - **Confirmação ao trocar.** Trocar ou redefinir a senha agora pede a nova duas vezes, para um erro de digitação não virar a senha.

@@ -75,6 +75,8 @@ import dev.foco.bloqueio.ui.components.TextFieldCell
 import dev.foco.bloqueio.ui.theme.Bloqueio
 import dev.foco.bloqueio.ui.theme.BloqueioType
 import dev.foco.bloqueio.vpn.DnsProbe
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -111,11 +113,13 @@ private fun AdminLogin(vault: PasswordVault) {
             val r = withContext(Dispatchers.Default) { vault.verify(pw) }
             busy = false
             attempts++
+            // Sempre esvazia: o que sobrasse escondido se juntaria à próxima tentativa, e a senha
+            // certa seria recusada.
+            pw = ""
             when (r) {
                 PasswordVault.Result.Ok -> {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     AdminSession.unlock(minutes[minutesIdx])
-                    pw = ""
                 }
                 PasswordVault.Result.Wrong -> {
                     haptic.performHapticFeedback(HapticFeedbackType.Reject)
@@ -128,6 +132,9 @@ private fun AdminLogin(vault: PasswordVault) {
             }
         }
     }
+
+    // Saiu do app no meio da digitação: não deixa um pedaço de senha para trás.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { pw = "" }
 
     LargeTitleScaffold("Admin") {
         Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -427,7 +434,10 @@ private fun AdminPanel(vault: PasswordVault) {
                             changingPw = false
                             UiMessages.info("Senha mestra alterada.")
                         }
-                        PasswordVault.Result.Wrong -> msg = "Senha atual incorreta."
+                        PasswordVault.Result.Wrong -> {
+                            cur = ""
+                            msg = "Senha atual incorreta."
+                        }
                         is PasswordVault.Result.LockedOut -> msg = "Aguarde ${res.seconds} s."
                     }
                 }

@@ -30,11 +30,21 @@ def vault():
     x=sh(f'cat /data/data/{P}/shared_prefs/vault.xml')
     return dict(re.findall(r'name="(\w+)"(?: value="|>)([^"<]*)',x)) or x
 def show(v): return {k:(s[:10] if isinstance(s,str) else s) for k,s in v.items()} if isinstance(v,dict) else v
-def login(pw,tag):
-    sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(3)
+def restart():
+    a=sh(f'pidof {P}'); sh(f'am force-stop {P}'); time.sleep(1); b=sh(f'pidof {P}'); sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(3); return a,b
+def field():
+    m=[a.get('text') for a in nodes() if a.get('content-desc')=='Senha mestra']; return m[0] if m else None
+def login(pw,tag,fresh=True):
+    if fresh: restart()
     t=texts()
     if 'Bem-vindo' in t: shot(tag); return 'PEDIU PARA CRIAR SENHA'
-    tap('Admin',last=True); tap('Senha mestra'); sh(f"input text '{pw}'"); time.sleep(.5); sh('input keyevent 66'); time.sleep(3)
+    for lb in ('Cancelar','Já anotei'):
+        if lb in t: tap(lb)
+    tap('Admin',last=True)
+    if 'Bloquear' in texts(): sh('input swipe 540 700 540 1700 250'); tap('Bloquear')
+    tap('Senha mestra'); antes=field(); sh(f"input text '{pw}'"); time.sleep(.5)
+    f=field(); print(f'   [{tag}] campo antes={len(antes or "")} depois={len(f or "")} senha={len(pw)}',flush=True)
+    sh('input keyevent 66'); time.sleep(3)
     t=texts(); shot(tag)
     if any('restantes' in x and 'Desbloqueado' in x for x in t): return 'ENTROU'
     return 'FALHOU '+str([x for x in t if 'ncorreta' in x or 'tentativas' in x] or t[:15])
@@ -50,7 +60,12 @@ def down():
     for _ in range(6): sh('input swipe 540 1700 540 500 250')
     time.sleep(1)
 def log():
-    sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(3); tap('Admin',last=True); sh('input swipe 540 1700 540 900 250'); time.sleep(1); shot('registro')
+    restart(); t=texts()
+    for lb in ('Cancelar','Já anotei'):
+        if lb in t: tap(lb)
+    tap('Admin',last=True)
+    if 'Bloquear' in texts(): sh('input swipe 540 700 540 1700 250'); tap('Bloquear')
+    sh('input swipe 540 1700 540 900 250'); time.sleep(1); shot('registro')
     return ' | '.join(texts())
 def change(cur,new,rep=None):
     down(); tap('Trocar senha mestra'); fill('Senha atual',cur); fill('Nova senha',new)
@@ -63,12 +78,16 @@ fill('Senha',A); fill('Confirmar senha',A); sh('input keyevent 66'); time.sleep(
 code=next((x for x in texts() if re.fullmatch(r'(\w{5}-){3}\w{5}',x)),''); check('codigo lido',code)
 if not code: shot('inicio'); raise SystemExit('a senha nao foi criada')
 tap('Já anotei'); time.sleep(1); tap('Continuar sem ativar',5) or tap('Começar a usar',3)
+print('pid antes/depois do force-stop',restart())
+r=login('errada99','erro105'); r=login(A,'certa105',fresh=False); print('1.0.5: certa logo apos um erro ->',r)
+adb('install','-r','v105.apk'); time.sleep(4)
 check('1.0.5 entra com A',login(A,'a')=='ENTROU'); change(A,B)
 adb('install','-r','v106.apk'); time.sleep(4)
 print('versao',sh(f'dumpsys package {P} | grep versionName'))
 l=log(); check('sem registro antigo','Nenhuma desde que o registro' in l)
 r=login(A,'antiga'); check('atualizou: antiga recusada','FALHOU' in r,r)
 r=login(B,'nova'); check('atualizou: ultima senha entra',r=='ENTROU',r)
+r=login('errada99','erro106'); r=login(B,'certa106',fresh=False); check('1.0.6: certa logo apos um erro entra',r=='ENTROU',r)
 t=change(B,C,'Outra-coisa1'); check('confirmacao diferente recusada',any('não são iguais' in x for x in t))
 login(B,'x'); change(B,C,C)
 l=log(); check('registro: com a senha anterior','com a senha anterior' in l,l[-260:])
@@ -79,8 +98,7 @@ check('cofre igual apos atualizar',a==b)
 l=log(); check('registro continua apos atualizar','com a senha anterior' in l and re.search(r'\d\d/01/2027 às \d\d:\d\d',l),l[-260:])
 r=login(C,'c'); check('nova entra apos atualizar',r=='ENTROU',r)
 r=login(B,'b'); check('anterior recusada',"FALHOU" in r,r)
-log(); tap('Mostrar Senha mestra') if False else None
-sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.ui.MainActivity'); time.sleep(3); tap('Admin',last=True); fill('Senha mestra','Visivel77'); tap('Mostrar Senha mestra'); shot('olho'); check('olho mostra',any('Visivel77' in (x.get('text') or '') for x in nodes()))
+log(); sh('input swipe 540 700 540 1700 250'); fill('Senha mestra','Visivel77'); tap('Mostrar Senha mestra'); shot('olho'); check('olho mostra',any('Visivel77' in (x.get('text') or '') for x in nodes()))
 sh('input keyevent 111'); tap('Esqueci a senha'); fill('XXXXX-XXXXX-XXXXX-XXXXX',code); fill('Nova senha',D); fill('Repetir nova senha',D); tap('Redefinir'); time.sleep(4); shot('novo-codigo'); print(texts()[:12])
 l=log(); check('registro: codigo de recuperacao','pelo código de recuperação' in l,l[-260:])
 adb('install','-r','v107.apk'); time.sleep(4)
