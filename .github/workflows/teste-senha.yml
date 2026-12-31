@@ -26,7 +26,8 @@ jobs:
           curl -sSfL -o v105.apk https://github.com/Heatxfps/bloqueio/releases/download/v1.0.5/bloqueio.apk
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/b.p12"; export BLOQUEIO_KEYSTORE="$RUNNER_TEMP/b.p12"
           gradle -q :app:testDebugUnitTest :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v106.apk
-          gradle --stop
+          sed -i 's/versionCode = 8/versionCode = 9/' app/build.gradle.kts
+          gradle -q :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk v107.apk; gradle --stop; ls -l *.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -34,7 +35,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: python3 tmp-teste/diag.py
+          script: python3 tmp-teste/teste.py
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: telas, path: telas}
